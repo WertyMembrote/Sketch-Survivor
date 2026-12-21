@@ -1,0 +1,2413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="screen-orientation" content="landscape">
+    <meta name="x5-orientation" content="landscape">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Sketch Survivor</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #f4efe6;
+            touch-action: none;
+            font-family: "Courier New", Courier, monospace;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        #safe-area-probe {
+            position: fixed;
+            top: env(safe-area-inset-top, 0px);
+            right: env(safe-area-inset-right, 0px);
+            bottom: env(safe-area-inset-bottom, 0px);
+            left: env(safe-area-inset-left, 0px);
+            pointer-events: none;
+            visibility: hidden;
+        }
+    </style>
+</head>
+<body>
+    <div id="safe-area-probe"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        "use strict";
+
+        /**
+         * ============================================================================
+         * 1. SKETCH DRAWER (Clean Hand-Drawn Rendering — NO Unbounded Hatch Slabs)
+         * ============================================================================
+         */
+        class SketchDrawer {
+            static hash(seed) {
+                const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+                return x - Math.floor(x);
+            }
+
+            static hash2D(ix, iy, salt = 0) {
+                const x = Math.sin(ix * 127.1 + iy * 311.7 + salt * 74.7) * 43758.5453123;
+                return x - Math.floor(x);
+            }
+
+            static jitter(seed, amount) {
+                return (SketchDrawer.hash(seed) * 2 - 1) * amount;
+            }
+
+            static line(ctx, x1, y1, x2, y2, seed = 1, wobble = 1.4, strokeWidth = 2, color = "#23201c") {
+                const dist = Math.hypot(x2 - x1, y2 - y1);
+                if (dist < 0.5) return;
+                const steps = Math.max(2, Math.floor(dist / 16));
+                const nx = -(y2 - y1) / dist;
+                const ny = (x2 - x1) / dist;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = strokeWidth;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+
+                ctx.moveTo(
+                    x1 + SketchDrawer.jitter(seed + 1, wobble * 0.4),
+                    y1 + SketchDrawer.jitter(seed + 2, wobble * 0.4)
+                );
+
+                for (let i = 1; i < steps; i++) {
+                    const t = i / steps;
+                    const offset = SketchDrawer.jitter(seed + i * 13.7, wobble);
+                    ctx.lineTo(
+                        x1 + (x2 - x1) * t + nx * offset,
+                        y1 + (y2 - y1) * t + ny * offset
+                    );
+                }
+
+                ctx.lineTo(
+                    x2 + SketchDrawer.jitter(seed + 99, wobble * 0.4),
+                    y2 + SketchDrawer.jitter(seed + 100, wobble * 0.4)
+                );
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            static _rectPath(ctx, x, y, w, h, seed, wobble) {
+                ctx.beginPath();
+                ctx.moveTo(x + SketchDrawer.jitter(seed, wobble * 0.5), y + SketchDrawer.jitter(seed + 1, wobble * 0.5));
+                ctx.lineTo(x + w + SketchDrawer.jitter(seed + 2, wobble * 0.5), y + SketchDrawer.jitter(seed + 3, wobble * 0.5));
+                ctx.lineTo(x + w + SketchDrawer.jitter(seed + 4, wobble * 0.5), y + h + SketchDrawer.jitter(seed + 5, wobble * 0.5));
+                ctx.lineTo(x + SketchDrawer.jitter(seed + 6, wobble * 0.5), y + h + SketchDrawer.jitter(seed + 7, wobble * 0.5));
+                ctx.closePath();
+            }
+
+            static rect(ctx, x, y, w, h, options = {}) {
+                const {
+                    seed = 10,
+                    wobble = 1.2,
+                    strokeWidth = 2.0,
+                    color = "#23201c",
+                    fill = null,
+                    doublePass = false
+                } = options;
+
+                ctx.save();
+                if (fill) {
+                    SketchDrawer._rectPath(ctx, x, y, w, h, seed, wobble);
+                    ctx.fillStyle = fill;
+                    ctx.fill();
+                }
+
+                SketchDrawer.line(ctx, x, y, x + w, y, seed + 10, wobble, strokeWidth, color);
+                SketchDrawer.line(ctx, x + w, y, x + w, y + h, seed + 20, wobble, strokeWidth, color);
+                SketchDrawer.line(ctx, x + w, y + h, x, y + h, seed + 30, wobble, strokeWidth, color);
+                SketchDrawer.line(ctx, x, y + h, x, y, seed + 40, wobble, strokeWidth, color);
+
+                if (doublePass) {
+                    SketchDrawer.line(ctx, x - 0.6, y + 0.6, x + w + 0.6, y - 0.6, seed + 50, wobble * 0.8, strokeWidth * 0.4, color);
+                    SketchDrawer.line(ctx, x + w + 0.6, y, x + w - 0.6, y + h + 0.6, seed + 60, wobble * 0.8, strokeWidth * 0.4, color);
+                    SketchDrawer.line(ctx, x + w, y + h + 0.6, x - 0.6, y + h - 0.6, seed + 70, wobble * 0.8, strokeWidth * 0.4, color);
+                    SketchDrawer.line(ctx, x + 0.6, y + h, x - 0.6, y - 0.6, seed + 80, wobble * 0.8, strokeWidth * 0.4, color);
+                }
+                ctx.restore();
+            }
+
+            static circle(ctx, cx, cy, r, options = {}) {
+                if (r <= 0.5) return;
+                const {
+                    seed = 1,
+                    wobble = Math.max(0.6, Math.min(1.8, r * 0.05)),
+                    segments = 16,
+                    strokeWidth = 2.0,
+                    color = "#23201c",
+                    fill = null,
+                    doublePass = false
+                } = options;
+
+                const buildPath = (passSeed, radiusScale = 1) => {
+                    ctx.beginPath();
+                    for (let i = 0; i <= segments; i++) {
+                        const a = (i / segments) * Math.PI * 2;
+                        const rr = r * radiusScale + SketchDrawer.jitter(passSeed + (i % segments) * 7.3, wobble);
+                        const px = cx + Math.cos(a) * rr;
+                        const py = cy + Math.sin(a) * rr;
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                };
+
+                ctx.save();
+                buildPath(seed, 1);
+
+                if (fill) {
+                    ctx.fillStyle = fill;
+                    ctx.fill();
+                }
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = strokeWidth;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                ctx.stroke();
+
+                if (doublePass) {
+                    buildPath(seed + 101, 1.02);
+                    ctx.lineWidth = strokeWidth * 0.42;
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            static poly(ctx, points, options = {}) {
+                if (points.length < 3) return;
+                const {
+                    seed = 1,
+                    wobble = 1.0,
+                    strokeWidth = 2.0,
+                    color = "#23201c",
+                    fill = null
+                } = options;
+
+                ctx.save();
+                ctx.beginPath();
+                for (let i = 0; i < points.length; i++) {
+                    const p = points[i];
+                    const px = p[0] + SketchDrawer.jitter(seed + i * 3.1, wobble);
+                    const py = p[1] + SketchDrawer.jitter(seed + i * 5.7, wobble);
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+
+                if (fill) {
+                    ctx.fillStyle = fill;
+                    ctx.fill();
+                }
+                ctx.strokeStyle = color;
+                ctx.lineWidth = strokeWidth;
+                ctx.lineJoin = "round";
+                ctx.lineCap = "round";
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            static drawPaperBackground(ctx, width, height, offsetX = 0, offsetY = 0) {
+                if (!SketchDrawer._vignetteCache || SketchDrawer._vw !== width || SketchDrawer._vh !== height) {
+                    SketchDrawer._vw = width;
+                    SketchDrawer._vh = height;
+                    const off = document.createElement("canvas");
+                    off.width = Math.max(1, width);
+                    off.height = Math.max(1, height);
+                    const octx = off.getContext("2d");
+                    const grad = octx.createRadialGradient(
+                        width * 0.5, height * 0.5, Math.min(width, height) * 0.3,
+                        width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+                    );
+                    grad.addColorStop(0, "rgba(244, 239, 230, 0)");
+                    grad.addColorStop(1, "rgba(120, 102, 82, 0.16)");
+                    octx.fillStyle = grad;
+                    octx.fillRect(0, 0, width, height);
+                    SketchDrawer._vignetteCache = off;
+                }
+
+                ctx.fillStyle = "#f4efe6";
+                ctx.fillRect(0, 0, width, height);
+
+                const gridSize = 48;
+                const startX = -((offsetX % gridSize) + gridSize) % gridSize;
+                const startY = -((offsetY % gridSize) + gridSize) % gridSize;
+
+                ctx.save();
+                ctx.strokeStyle = "rgba(88, 110, 128, 0.12)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let x = startX; x < width + gridSize; x += gridSize) {
+                    ctx.moveTo(x, 0); ctx.lineTo(x, height);
+                }
+                for (let y = startY; y < height + gridSize; y += gridSize) {
+                    ctx.moveTo(0, y); ctx.lineTo(width, y);
+                }
+                ctx.stroke();
+                ctx.restore();
+
+                ctx.drawImage(SketchDrawer._vignetteCache, 0, 0);
+            }
+
+            static text(ctx, str, x, y, size, color = "#23201c", align = "center", baseline = "middle", bold = true) {
+                ctx.save();
+                ctx.font = `${bold ? "700" : "400"} ${Math.round(size)}px "Courier New", Courier, monospace`;
+                ctx.textAlign = align;
+                ctx.textBaseline = baseline;
+                ctx.fillStyle = "rgba(35, 32, 28, 0.08)";
+                ctx.fillText(str, x + 1, y + 1);
+                ctx.fillStyle = color;
+                ctx.fillText(str, x, y);
+                ctx.restore();
+            }
+
+            static wrapText(ctx, str, x, y, maxWidth, lineHeight, size, color = "#544c44", align = "left", bold = false, maxLines = 2) {
+                ctx.save();
+                ctx.font = `${bold ? "700" : "400"} ${Math.round(size)}px "Courier New", Courier, monospace`;
+                ctx.textAlign = align;
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = color;
+                const words = str.split(" ");
+                const lines = [];
+                let line = "";
+                for (let i = 0; i < words.length; i++) {
+                    const test = line ? `${line} ${words[i]}` : words[i];
+                    if (ctx.measureText(test).width > maxWidth && line) {
+                        lines.push(line);
+                        line = words[i];
+                        if (lines.length === maxLines) break;
+                    } else {
+                        line = test;
+                    }
+                }
+                if (line && lines.length < maxLines) lines.push(line);
+                for (let i = 0; i < lines.length; i++) {
+                    ctx.fillText(lines[i], x, y + i * lineHeight);
+                }
+                ctx.restore();
+            }
+
+            static drawCoin(ctx, cx, cy, r, seed = 1) {
+                SketchDrawer.circle(ctx, cx, cy, r, {
+                    seed, wobble: 0.5, segments: 10, strokeWidth: 1.5,
+                    color: "#7a5812", fill: "#f2c94c", doublePass: false
+                });
+                SketchDrawer.text(ctx, "G", cx, cy + 0.5, r * 1.1, "#5e430b", "center", "middle", true);
+            }
+
+            static drawLock(ctx, cx, cy, size = 14, seed = 1) {
+                SketchDrawer.line(ctx, cx - size * 0.3, cy - size * 0.08, cx - size * 0.3, cy - size * 0.5, seed, 0.4, 2.0, "#23201c");
+                SketchDrawer.line(ctx, cx - size * 0.3, cy - size * 0.5, cx + size * 0.3, cy - size * 0.5, seed + 1, 0.4, 2.0, "#23201c");
+                SketchDrawer.line(ctx, cx + size * 0.3, cy - size * 0.5, cx + size * 0.3, cy - size * 0.08, seed + 2, 0.4, 2.0, "#23201c");
+                SketchDrawer.rect(ctx, cx - size * 0.48, cy - size * 0.14, size * 0.96, size * 0.72, {
+                    seed: seed + 3, wobble: 0.5, strokeWidth: 1.8, color: "#23201c", fill: "#d9c8ad", doublePass: false
+                });
+            }
+        }
+        SketchDrawer._vignetteCache = null;
+        SketchDrawer._vw = 0;
+        SketchDrawer._vh = 0;
+
+        /**
+         * ============================================================================
+         * 1B. POOLED FLOATING DAMAGE NUMBERS & SKETCH PARTICLES
+         * ============================================================================
+         */
+        class DamageNumberPool {
+            constructor(size = 48) {
+                this.items = [];
+                this.cursor = 0;
+                for (let i = 0; i < size; i++) {
+                    this.items.push({ active: false, x: 0, y: 0, vy: -42, text: "", color: "#23201c", life: 0, maxLife: 0.65 });
+                }
+            }
+            spawn(x, y, amount, color = "#8f2c23") {
+                const d = this.items[this.cursor];
+                this.cursor = (this.cursor + 1) % this.items.length;
+                d.active = true;
+                d.x = x + (Math.random() - 0.5) * 14;
+                d.y = y - 10;
+                d.vy = -48 - Math.random() * 18;
+                d.text = `${Math.round(amount)}`;
+                d.color = color;
+                d.life = 0.65;
+                d.maxLife = 0.65;
+            }
+            update(dt) {
+                for (let i = 0; i < this.items.length; i++) {
+                    const d = this.items[i];
+                    if (!d.active) continue;
+                    d.y += d.vy * dt;
+                    d.life -= dt;
+                    if (d.life <= 0) d.active = false;
+                }
+            }
+            render(ctx) {
+                for (let i = 0; i < this.items.length; i++) {
+                    const d = this.items[i];
+                    if (!d.active) continue;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, d.life / d.maxLife);
+                    SketchDrawer.text(ctx, d.text, d.x, d.y, 12, d.color, "center", "middle", true);
+                    ctx.restore();
+                }
+            }
+            clear() {
+                for (let i = 0; i < this.items.length; i++) this.items[i].active = false;
+            }
+        }
+
+        class ParticlePool {
+            constructor(size = 80) {
+                this.items = [];
+                this.cursor = 0;
+                for (let i = 0; i < size; i++) {
+                    this.items.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, size: 3, color: "#23201c", life: 0, maxLife: 0.35 });
+                }
+            }
+            burst(x, y, color = "#4a2525", count = 5) {
+                for (let i = 0; i < count; i++) {
+                    const p = this.items[this.cursor];
+                    this.cursor = (this.cursor + 1) % this.items.length;
+                    const a = Math.random() * Math.PI * 2;
+                    const spd = 40 + Math.random() * 90;
+                    p.active = true;
+                    p.x = x; p.y = y;
+                    p.vx = Math.cos(a) * spd; p.vy = Math.sin(a) * spd;
+                    p.size = 2 + Math.random() * 2.5;
+                    p.color = color;
+                    p.life = 0.28 + Math.random() * 0.18;
+                    p.maxLife = p.life;
+                }
+            }
+            update(dt) {
+                for (let i = 0; i < this.items.length; i++) {
+                    const p = this.items[i];
+                    if (!p.active) continue;
+                    p.x += p.vx * dt; p.y += p.vy * dt;
+                    p.vx *= 0.92; p.vy *= 0.92;
+                    p.life -= dt;
+                    if (p.life <= 0) p.active = false;
+                }
+            }
+            render(ctx) {
+                for (let i = 0; i < this.items.length; i++) {
+                    const p = this.items[i];
+                    if (!p.active) continue;
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                    ctx.strokeStyle = p.color;
+                    ctx.lineWidth = p.size * 0.7;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+            clear() {
+                for (let i = 0; i < this.items.length; i++) this.items[i].active = false;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 2. PERSISTENCE (Versioned localStorage SaveManager with safe fallback)
+         * ============================================================================
+         */
+        const SAVE_KEY = "sketch_survivor_save_v1";
+        const SAVE_VERSION = 1;
+
+        const PERM_UPGRADES = [
+            { id: "maxHp", name: "Max Health", desc: "+15 Max HP per level", maxLevel: 5, baseCost: 40, costStep: 35, abbr: "HP" },
+            { id: "maxMana", name: "Max Mana", desc: "+12 Max Mana per level", maxLevel: 5, baseCost: 35, costStep: 30, abbr: "MP" },
+            { id: "attackDamage", name: "Attack Dmg", desc: "+4 Attack Dmg per level", maxLevel: 5, baseCost: 50, costStep: 45, abbr: "AD" },
+            { id: "abilityDamage", name: "Ability Dmg", desc: "+6 Ability Dmg per level", maxLevel: 5, baseCost: 50, costStep: 45, abbr: "AP" },
+            { id: "moveSpeed", name: "Move Speed", desc: "+4% Move Speed per level", maxLevel: 5, baseCost: 45, costStep: 40, abbr: "SP" },
+            { id: "damageReduction", name: "Armor / DR", desc: "+2% Dmg Reduction per lv", maxLevel: 5, baseCost: 55, costStep: 50, abbr: "DR" },
+            { id: "lifesteal", name: "Lifesteal", desc: "+1.5% Lifesteal per level", maxLevel: 5, baseCost: 60, costStep: 55, abbr: "LS" },
+            { id: "goldGain", name: "Gold Gain", desc: "+12% Gold earned per lv", maxLevel: 5, baseCost: 45, costStep: 45, abbr: "GG" }
+        ];
+
+        class SaveManager {
+            constructor() {
+                this.storageAvailable = true;
+                this.warned = false;
+                this.data = this.createDefault();
+                this.load();
+            }
+
+            createDefault() {
+                return {
+                    version: SAVE_VERSION,
+                    gold: 0,
+                    tutorialSeen: false,
+                    unlockedCharacters: ["warrior"],
+                    upgrades: {
+                        maxHp: 0, maxMana: 0, attackDamage: 0, abilityDamage: 0,
+                        moveSpeed: 0, damageReduction: 0, lifesteal: 0, goldGain: 0
+                    },
+                    bestRun: {
+                        highestLevel: 1, mostKills: 0, highestGold: 0, longestTime: 0
+                    }
+                };
+            }
+
+            load() {
+                try {
+                    const raw = window.localStorage.getItem(SAVE_KEY);
+                    if (!raw) { this.data = this.createDefault(); this.save(); return; }
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === "object" && parsed.version === SAVE_VERSION) {
+                        const def = this.createDefault();
+                        this.data = {
+                            version: SAVE_VERSION,
+                            gold: typeof parsed.gold === "number" ? Math.max(0, Math.floor(parsed.gold)) : 0,
+                            tutorialSeen: !!parsed.tutorialSeen,
+                            unlockedCharacters: Array.isArray(parsed.unlockedCharacters) && parsed.unlockedCharacters.length > 0
+                                ? Array.from(new Set(["warrior", ...parsed.unlockedCharacters]))
+                                : ["warrior"],
+                            upgrades: Object.assign({}, def.upgrades, parsed.upgrades || {}),
+                            bestRun: Object.assign({}, def.bestRun, parsed.bestRun || {})
+                        };
+                    } else {
+                        this.data = this.createDefault(); this.save();
+                    }
+                } catch (_) {
+                    this.storageAvailable = false;
+                    if (!this.warned) { console.warn("[SaveManager] localStorage unavailable, using in-memory fallback."); this.warned = true; }
+                }
+            }
+
+            save() {
+                if (!this.storageAvailable) return;
+                try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); }
+                catch (_) {
+                    this.storageAvailable = false;
+                    if (!this.warned) { console.warn("[SaveManager] Failed to write localStorage, switching to in-memory."); this.warned = true; }
+                }
+            }
+
+            markTutorialSeen() {
+                if (!this.data.tutorialSeen) { this.data.tutorialSeen = true; this.save(); }
+            }
+
+            isUnlocked(charId) { return charId === "warrior" || this.data.unlockedCharacters.includes(charId); }
+            buyCharacter(charDef) {
+                if (this.isUnlocked(charDef.id) || this.data.gold < charDef.price) return false;
+                this.data.gold -= charDef.price;
+                this.data.unlockedCharacters.push(charDef.id);
+                this.save(); return true;
+            }
+            getUpgradeLevel(id) { return this.data.upgrades[id] || 0; }
+            getUpgradeCost(upgDef) { return upgDef.baseCost + this.getUpgradeLevel(upgDef.id) * upgDef.costStep; }
+            buyUpgrade(upgDef) {
+                const lv = this.getUpgradeLevel(upgDef.id);
+                if (lv >= upgDef.maxLevel) return false;
+                const cost = this.getUpgradeCost(upgDef);
+                if (this.data.gold < cost) return false;
+                this.data.gold -= cost;
+                this.data.upgrades[upgDef.id] = lv + 1;
+                this.save(); return true;
+            }
+            recordRunEnd(level, kills, goldEarned, timeSec) {
+                this.data.gold += goldEarned;
+                if (level > this.data.bestRun.highestLevel) this.data.bestRun.highestLevel = level;
+                if (kills > this.data.bestRun.mostKills) this.data.bestRun.mostKills = kills;
+                if (goldEarned > this.data.bestRun.highestGold) this.data.bestRun.highestGold = goldEarned;
+                if (timeSec > this.data.bestRun.longestTime) this.data.bestRun.longestTime = timeSec;
+                this.save();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 3. STATE MACHINE
+         * ============================================================================
+         */
+        const GameStates = Object.freeze({
+            MENU: "Menu",
+            CHAR_SELECT: "CharSelect",
+            PLAYING: "Playing",
+            SHOP: "Shop",
+            LEVEL_UP: "LevelUp",
+            GAME_OVER: "GameOver"
+        });
+
+        class StateMachine {
+            constructor(initialState = GameStates.MENU) {
+                this.current = initialState;
+                this.previous = null;
+                this.onChange = null;
+            }
+            transition(nextState) {
+                if (this.current === nextState) return;
+                if (!Object.values(GameStates).includes(nextState)) return;
+                this.previous = this.current;
+                this.current = nextState;
+                console.log(`[StateMachine] ${this.previous} -> ${this.current}`);
+                if (typeof this.onChange === "function") this.onChange(this.current, this.previous);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 4. SKETCH BUTTON
+         * ============================================================================
+         */
+        class SketchButton {
+            constructor(label, onClick, options = {}) {
+                this.label = label; this.onClick = onClick;
+                this.seed = options.seed || Math.random() * 1000;
+                this.x = 0; this.y = 0; this.w = 200; this.h = 56;
+                this.hovered = false; this.pressed = false;
+                this.fillColor = options.fillColor || "#fffdf8";
+                this.hoverFill = options.hoverFill || "#efe5d1";
+                this.accentColor = options.accentColor || "#23201c";
+            }
+            setBounds(x, y, w, h) { this.x = x; this.y = y; this.w = w; this.h = h; }
+            contains(px, py) { return px >= this.x && px <= this.x + this.w && py >= this.y && py <= this.y + this.h; }
+            render(ctx, boilSeed = 0) {
+                const pressOffset = this.pressed ? 2 : 0;
+                const bx = this.x + pressOffset, by = this.y + pressOffset;
+                if (!this.pressed) {
+                    ctx.save();
+                    ctx.fillStyle = "rgba(35,32,28,0.12)";
+                    ctx.fillRect(this.x + 3, this.y + 4, this.w, this.h);
+                    ctx.restore();
+                }
+                SketchDrawer.rect(ctx, bx, by, this.w, this.h, {
+                    seed: this.seed + boilSeed, wobble: this.hovered ? 1.4 : 1.0,
+                    strokeWidth: this.hovered ? 2.4 : 1.9, color: this.accentColor,
+                    fill: this.hovered ? this.hoverFill : this.fillColor,
+                    doublePass: false
+                });
+                const fontSize = Math.max(11, Math.min(18, this.h * 0.38));
+                SketchDrawer.text(ctx, this.label, bx + this.w * 0.5, by + this.h * 0.52, fontSize, this.accentColor);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 5. VIRTUAL JOYSTICK (Clean sketch circles, NO hatch)
+         * ============================================================================
+         */
+        class VirtualJoystick {
+            constructor() {
+                this.baseX = 120; this.baseY = 300;
+                this.baseRadius = 64; this.knobRadius = 26; this.maxDistance = 50;
+                this.active = false; this.pointerId = null;
+                this.knobX = this.baseX; this.knobY = this.baseY;
+                this.vector = { x: 0, y: 0 };
+            }
+            layout(viewWidth, viewHeight, safeInsets) {
+                const minDim = Math.min(viewWidth, viewHeight);
+                this.baseRadius = Math.max(46, Math.min(72, minDim * 0.13));
+                this.knobRadius = this.baseRadius * 0.42;
+                this.maxDistance = this.baseRadius * 0.78;
+                const padX = Math.max(24, safeInsets.left + 20);
+                const padY = Math.max(24, safeInsets.bottom + 20);
+                this.baseX = padX + this.baseRadius;
+                this.baseY = viewHeight - padY - this.baseRadius;
+                if (!this.active) { this.knobX = this.baseX; this.knobY = this.baseY; }
+            }
+            handlePointerDown(e, x, y) {
+                if (this.active) return false;
+                if (Math.hypot(x - this.baseX, y - this.baseY) <= this.baseRadius * 1.45) {
+                    this.active = true; this.pointerId = e.pointerId; this.updateKnob(x, y); return true;
+                }
+                return false;
+            }
+            handlePointerMove(e, x, y) {
+                if (!this.active || e.pointerId !== this.pointerId) return false;
+                this.updateKnob(x, y); return true;
+            }
+            handlePointerUp(e) {
+                if (!this.active || e.pointerId !== this.pointerId) return false;
+                this.reset(); return true;
+            }
+            updateKnob(x, y) {
+                const dx = x - this.baseX, dy = y - this.baseY, dist = Math.hypot(dx, dy);
+                if (dist > 0.001) {
+                    const clamped = Math.min(dist, this.maxDistance);
+                    const nx = dx / dist, ny = dy / dist;
+                    this.knobX = this.baseX + nx * clamped; this.knobY = this.baseY + ny * clamped;
+                    const strength = clamped / this.maxDistance;
+                    this.vector.x = nx * strength; this.vector.y = ny * strength;
+                } else {
+                    this.knobX = this.baseX; this.knobY = this.baseY;
+                    this.vector.x = 0; this.vector.y = 0;
+                }
+            }
+            reset() {
+                this.active = false; this.pointerId = null;
+                this.knobX = this.baseX; this.knobY = this.baseY;
+                this.vector.x = 0; this.vector.y = 0;
+            }
+            render(ctx, boilSeed = 0) {
+                ctx.save();
+                SketchDrawer.circle(ctx, this.baseX, this.baseY, this.baseRadius, {
+                    seed: 700 + boilSeed, wobble: 1.4, segments: 20,
+                    strokeWidth: this.active ? 2.4 : 1.8,
+                    color: this.active ? "rgba(35,32,28,0.68)" : "rgba(35,32,28,0.40)",
+                    fill: "rgba(255,253,248,0.34)", doublePass: false
+                });
+                if (this.active) SketchDrawer.line(ctx, this.baseX, this.baseY, this.knobX, this.knobY, 720, 0.8, 1.6, "rgba(35,32,28,0.32)");
+                SketchDrawer.circle(ctx, this.knobX, this.knobY, this.knobRadius, {
+                    seed: 750 + boilSeed, wobble: 1.1, segments: 14, strokeWidth: 2.0,
+                    color: "#23201c", fill: this.active ? "#d9c8ad" : "#efe6d5", doublePass: false
+                });
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. WORLD MAP & CAMERA (No diagonal slab decorations)
+         * ============================================================================
+         */
+        class Camera {
+            constructor() { this.x = 0; this.y = 0; this.smoothness = 7.5; }
+            snapTo(tx, ty) { this.x = tx; this.y = ty; }
+            follow(tx, ty, dt) {
+                const t = 1 - Math.exp(-this.smoothness * dt);
+                this.x += (tx - this.x) * t;
+                this.y += (ty - this.y) * t;
+            }
+        }
+
+        class WorldMap {
+            constructor() { this.cellSize = 160; }
+            render(ctx, camera, viewW, viewH) {
+                const halfW = viewW * 0.5, halfH = viewH * 0.5;
+                const camLeft = camera.x - halfW, camTop = camera.y - halfH;
+                SketchDrawer.drawPaperBackground(ctx, viewW, viewH, camLeft, camTop);
+
+                const pGrid = 128;
+                const pStartX = -(((camLeft * 0.45) % pGrid) + pGrid) % pGrid;
+                const pStartY = -(((camTop * 0.45) % pGrid) + pGrid) % pGrid;
+                ctx.save();
+                ctx.strokeStyle = "rgba(120,102,82,0.06)"; ctx.lineWidth = 1; ctx.beginPath();
+                for (let x = pStartX; x < viewW + pGrid; x += pGrid) {
+                    for (let y = pStartY; y < viewH + pGrid; y += pGrid) {
+                        ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6);
+                    }
+                }
+                ctx.stroke(); ctx.restore();
+
+                const minCol = Math.floor(camLeft / this.cellSize) - 1;
+                const maxCol = Math.floor((camLeft + viewW) / this.cellSize) + 1;
+                const minRow = Math.floor(camTop / this.cellSize) - 1;
+                const maxRow = Math.floor((camTop + viewH) / this.cellSize) + 1;
+
+                ctx.save();
+                ctx.translate(halfW - camera.x, halfH - camera.y);
+                for (let row = minRow; row <= maxRow; row++) {
+                    for (let col = minCol; col <= maxCol; col++) this.renderCellDecor(ctx, col, row);
+                }
+                ctx.restore();
+            }
+            renderCellDecor(ctx, col, row) {
+                const baseX = col * this.cellSize, baseY = row * this.cellSize;
+                const seedBase = col * 73856093 ^ row * 19349663;
+                const count = 2 + Math.floor(SketchDrawer.hash2D(col, row, 4) * 3);
+                for (let i = 0; i < count; i++) {
+                    const rx = baseX + SketchDrawer.hash2D(col, row, 10 + i * 5) * (this.cellSize - 24) + 12;
+                    const ry = baseY + SketchDrawer.hash2D(col, row, 11 + i * 5) * (this.cellSize - 24) + 12;
+                    const kind = SketchDrawer.hash2D(col, row, 12 + i * 5);
+                    if (kind < 0.42) {
+                        ctx.save(); ctx.strokeStyle = "rgba(58,79,52,0.38)"; ctx.lineWidth = 1.4; ctx.lineCap = "round"; ctx.beginPath();
+                        ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry - 8); ctx.moveTo(rx, ry); ctx.lineTo(rx + 1, ry - 10); ctx.moveTo(rx, ry); ctx.lineTo(rx + 5, ry - 7);
+                        ctx.stroke(); ctx.restore();
+                    } else if (kind < 0.72) {
+                        SketchDrawer.circle(ctx, rx, ry, 3 + SketchDrawer.hash2D(col, row, 13 + i * 5) * 3.5, {
+                            seed: seedBase + i * 17, wobble: 0.5, segments: 7, strokeWidth: 1.2, color: "rgba(75,68,60,0.40)", fill: "rgba(180,170,154,0.22)", doublePass: false
+                        });
+                    } else if (kind < 0.9) {
+                        const a = SketchDrawer.hash2D(col, row, 14 + i * 5) * Math.PI, l = 9 + SketchDrawer.hash2D(col, row, 15 + i * 5) * 12;
+                        SketchDrawer.line(ctx, rx, ry, rx + Math.cos(a) * l, ry + Math.sin(a) * l, seedBase + i * 29, 1.2, 1.2, "rgba(75,68,60,0.30)");
+                    } else {
+                        ctx.save(); ctx.strokeStyle = "rgba(85,70,62,0.38)"; ctx.lineWidth = 1.2; ctx.beginPath();
+                        ctx.moveTo(rx, ry + 5); ctx.lineTo(rx, ry - 2); ctx.stroke();
+                        SketchDrawer.circle(ctx, rx, ry - 4, 3, { seed: seedBase + i * 31, wobble: 0.5, segments: 6, strokeWidth: 1.1, color: "rgba(130,75,70,0.40)", fill: "rgba(215,165,145,0.26)", doublePass: false });
+                        ctx.restore();
+                    }
+                }
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 7. PLAYER STATS
+         * ============================================================================
+         */
+        class PlayerStats {
+            constructor() { this.reset(); }
+            reset(base = null, metaUpgrades = null) {
+                const u = metaUpgrades || {};
+                this.maxHp = (base ? base.maxHp : 100) + (u.maxHp || 0) * 15;
+                this.hp = this.maxHp;
+                this.maxMana = (base ? base.maxMana : 100) + (u.maxMana || 0) * 12;
+                this.mana = this.maxMana;
+                this.manaRegen = base ? (base.manaRegen || 5.0) : 5.0;
+                this.level = 1; this.xp = 0; this.xpToNext = 50;
+                this.moveSpeed = Math.round((base ? base.moveSpeed : 250) * (1 + (u.moveSpeed || 0) * 0.04));
+                this.damageReduction = Math.min(0.75, (base ? base.damageReduction : 0.05) + (u.damageReduction || 0) * 0.02);
+                this.lifesteal = (base ? base.lifesteal : 0.03) + (u.lifesteal || 0) * 0.015;
+                this.attackDamage = (base ? base.attackDamage : 26) + (u.attackDamage || 0) * 4;
+                this.abilityDamage = (base ? base.abilityDamage : 40) + (u.abilityDamage || 0) * 6;
+            }
+            applyIncomingDamage(rawDamage, bonusDR = 0) {
+                const clampedDR = Math.max(0, Math.min(0.80, this.damageReduction + bonusDR));
+                const reduced = Math.max(1, rawDamage * (1 - clampedDR));
+                this.hp = Math.max(0, this.hp - reduced);
+                return reduced;
+            }
+            applyLifesteal(damageDealt, extraPct = 0) {
+                const total = this.lifesteal + extraPct;
+                if (total <= 0 || this.hp >= this.maxHp || this.hp <= 0) return;
+                this.hp = Math.min(this.maxHp, this.hp + damageDealt * total);
+            }
+            addXp(amount, onLevelUp) {
+                this.xp += amount;
+                while (this.xp >= this.xpToNext) {
+                    this.xp -= this.xpToNext;
+                    this.level += 1;
+                    this.xpToNext = Math.floor(this.xpToNext * 1.28 + 20);
+                    this.maxHp += 12; this.maxMana += 8;
+                    this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.14));
+                    this.mana = Math.min(this.maxMana, this.mana + Math.round(this.maxMana * 0.2));
+                    if (typeof onLevelUp === "function") onLevelUp(this.level);
+                }
+            }
+            update(dt) {
+                if (this.mana < this.maxMana) this.mana = Math.min(this.maxMana, this.mana + this.manaRegen * dt);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 8. 15-SKILL POOL & 24 ABILITY UPGRADE VARIATIONS
+         * ============================================================================
+         */
+        const SKILL_POOL = [
+            { id: "multishot", name: "Multishot", abbr: "MS", desc: "+1 extra projectile per shot." },
+            { id: "piercing", name: "Piercing Shot", abbr: "PR", desc: "Projectiles pierce +2 enemies." },
+            { id: "ricochet", name: "Ricochet", abbr: "RC", desc: "Projectiles bounce to 1 nearby foe." },
+            { id: "explosive", name: "Explosive Rounds", abbr: "EX", desc: "Impact deals small AoE damage." },
+            { id: "chainLightning", name: "Chain Lightning", abbr: "CL", desc: "Hits arc to 2 nearby enemies." },
+            { id: "toxicCoating", name: "Toxic Coating", abbr: "TX", desc: "Attacks apply poison DoT." },
+            { id: "frostTouch", name: "Frost Touch", abbr: "FR", desc: "Attacks slow enemies briefly." },
+            { id: "vampiricStrike", name: "Vampiric Strike", abbr: "VS", desc: "Attacks heal +4% of dmg dealt." },
+            { id: "orbitingShield", name: "Orbiting Shield", abbr: "OS", desc: "Spinning shield damages foes." },
+            { id: "thorns", name: "Thorns", abbr: "TH", desc: "Reflect 50% contact dmg back." },
+            { id: "criticalStrike", name: "Critical Strike", abbr: "CR", desc: "20% chance for 2x damage." },
+            { id: "knockback", name: "Knockback", abbr: "KB", desc: "Hits push enemies backward." },
+            { id: "homing", name: "Homing", abbr: "HM", desc: "Projectiles curve to nearest foe." },
+            { id: "berserk", name: "Berserk", abbr: "BZ", desc: "+45% dmg when HP is below 35%." },
+            { id: "secondWind", name: "Second Wind", abbr: "SW", desc: "Revive once with 50% HP." }
+        ];
+
+        const ABILITY_UPGRADES = {
+            swordSpin: [
+                { id: "ss_dur", name: "Endless Spin", abbr: "D+", desc: "+2s Sword Spin duration.", maxStacks: 3 },
+                { id: "ss_rad", name: "Wide Arc", abbr: "R+", desc: "+22px Sword Spin radius.", maxStacks: 3 },
+                { id: "ss_ls", name: "Blood Blade", abbr: "LS", desc: "+10% lifesteal while spinning.", maxStacks: 2 },
+                { id: "ss_cd", name: "Quick Recovery", abbr: "CD", desc: "-50% Sword Spin cooldown.", maxStacks: 2 }
+            ],
+            quickDash: [
+                { id: "qd_dist", name: "Long Step", abbr: "L+", desc: "+35% Quick Dash distance.", maxStacks: 3 },
+                { id: "qd_dmg", name: "Blade Rush", abbr: "DM", desc: "Dash damages enemies passed.", maxStacks: 2 },
+                { id: "qd_cd", name: "Swift Reset", abbr: "CD", desc: "-30% Quick Dash cooldown.", maxStacks: 3 },
+                { id: "qd_inv", name: "Shadow Veil", abbr: "IV", desc: "Brief invulnerability in dash.", maxStacks: 1 }
+            ],
+            woundHeal: [
+                { id: "wh_amt", name: "Deep Mend", abbr: "H+", desc: "+35% Wound Heal amount.", maxStacks: 3 },
+                { id: "wh_dr", name: "Thick Hide", abbr: "DR", desc: "+20% DR buff for 4s.", maxStacks: 2 },
+                { id: "wh_hot", name: "Vital Pulse", abbr: "RG", desc: "Regenerate HP over 5s.", maxStacks: 2 },
+                { id: "wh_cd", name: "Fast Mend", abbr: "CD", desc: "-30% Wound Heal cooldown.", maxStacks: 3 }
+            ],
+            arrowBurst: [
+                { id: "ab_cnt", name: "Extra Arrows", abbr: "A+", desc: "+4 arrows per burst.", maxStacks: 3 },
+                { id: "ab_prc", name: "Bodkin Tips", abbr: "PR", desc: "Burst arrows pierce enemies.", maxStacks: 2 },
+                { id: "ab_spr", name: "Full Volley", abbr: "SP", desc: "Double wave burst ring.", maxStacks: 2 },
+                { id: "ab_cd", name: "Rapid Draw", abbr: "CD", desc: "-30% Arrow Burst cooldown.", maxStacks: 3 }
+            ],
+            elementalOrbit: [
+                { id: "eo_dur", name: "Sustained Orbit", abbr: "D+", desc: "+4s Elemental Orbit duration.", maxStacks: 3 },
+                { id: "eo_rad", name: "Wide Orbit", abbr: "R+", desc: "+24px orbit radius.", maxStacks: 3 },
+                { id: "eo_orb", name: "Extra Orbs", abbr: "O+", desc: "+2 orbiting elements.", maxStacks: 2 },
+                { id: "eo_cd", name: "Turbo Orbit", abbr: "CD", desc: "-30% cooldown & faster spin.", maxStacks: 2 }
+            ],
+            potionRush: [
+                { id: "pr_dur", name: "Potent Brew", abbr: "D+", desc: "+4s Potion Rush duration.", maxStacks: 3 },
+                { id: "pr_as", name: "Hyper Hands", abbr: "AS", desc: "+45% attack speed in Rush.", maxStacks: 2 },
+                { id: "pr_inv", name: "Iron Elixir", abbr: "IV", desc: "Brief invulnerability at start.", maxStacks: 1 },
+                { id: "pr_cd", name: "Fast Brewing", abbr: "CD", desc: "-30% Potion Rush cooldown.", maxStacks: 3 }
+            ]
+        };
+
+        /**
+         * ============================================================================
+         * 9. ABILITIES & 6 PLAYABLE CHARACTERS (Clean Sketch Art — NO Hatch Blocks)
+         * ============================================================================
+         */
+        class Ability {
+            constructor(def) {
+                this.id = def.id; this.name = def.name; this.manaCost = def.manaCost;
+                this.baseCooldown = def.cooldown; this.cooldown = def.cooldown;
+                this.cooldownTimer = 0; this.activeTimer = 0;
+                this.duration = def.duration || 0; this.tickTimer = 0;
+                this.orbitAngle = 0; this.dashDirX = 1; this.dashDirY = 0; this.dashSpeed = 0;
+                this.healFlash = 0; this.orbHitCooldowns = new WeakMap();
+                this.upgradeStacks = {}; this.hotTimer = 0; this.drBuffTimer = 0;
+            }
+            reset() {
+                this.cooldown = this.baseCooldown; this.cooldownTimer = 0; this.activeTimer = 0; this.tickTimer = 0;
+                this.orbitAngle = 0; this.healFlash = 0; this.upgradeStacks = {}; this.hotTimer = 0; this.drBuffTimer = 0;
+            }
+            getStacks(upgId) { return this.upgradeStacks[upgId] || 0; }
+            addUpgrade(upgId) {
+                this.upgradeStacks[upgId] = (this.upgradeStacks[upgId] || 0) + 1;
+                if (upgId === "ss_cd") this.cooldown = Math.max(2.0, this.cooldown * 0.5);
+                if (upgId === "qd_cd" || upgId === "wh_cd" || upgId === "ab_cd" || upgId === "eo_cd" || upgId === "pr_cd") {
+                    this.cooldown = Math.max(1.5, this.cooldown * 0.7);
+                }
+            }
+            canActivate(player) { return this.cooldownTimer <= 0 && player.stats.mana >= this.manaCost; }
+            activate(player, game) {
+                if (!this.canActivate(player)) return false;
+                player.stats.mana -= this.manaCost; this.cooldownTimer = this.cooldown;
+                this.activeTimer = this.duration; this.tickTimer = 0;
+
+                if (this.id === "swordSpin") {
+                    this.activeTimer = 4.0 + this.getStacks("ss_dur") * 2.0;
+                } else if (this.id === "quickDash") {
+                    const jx = game.joystick.vector.x, jy = game.joystick.vector.y, mag = Math.hypot(jx, jy);
+                    if (mag > 0.1) { this.dashDirX = jx / mag; this.dashDirY = jy / mag; }
+                    else { this.dashDirX = Math.cos(player.facingAngle); this.dashDirY = Math.sin(player.facingAngle); }
+                    const dashDist = (175 + player.stats.abilityDamage * 0.9) * (1 + this.getStacks("qd_dist") * 0.35);
+                    this.dashSpeed = dashDist / 0.15; this.activeTimer = 0.15;
+                    if (this.getStacks("qd_inv") > 0) player.invulnTimer = Math.max(player.invulnTimer, 0.35);
+                } else if (this.id === "woundHeal") {
+                    const healAmount = (22 + player.stats.abilityDamage * 1.1) * (1 + this.getStacks("wh_amt") * 0.35);
+                    player.stats.hp = Math.min(player.stats.maxHp, player.stats.hp + healAmount);
+                    this.healFlash = 0.65;
+                    game.dmgNumbers.spawn(player.x, player.y, healAmount, "#2d8a4e");
+                    if (this.getStacks("wh_dr") > 0) this.drBuffTimer = 4.0;
+                    if (this.getStacks("wh_hot") > 0) this.hotTimer = 5.0;
+                } else if (this.id === "arrowBurst") {
+                    const count = 8 + this.getStacks("ab_cnt") * 4;
+                    const pierce = this.getStacks("ab_prc") * 2;
+                    const waves = 1 + (this.getStacks("ab_spr") > 0 ? 1 : 0);
+                    const dmg = player.stats.attackDamage * 0.8 + player.stats.abilityDamage * 0.85;
+                    for (let w = 0; w < waves; w++) {
+                        for (let i = 0; i < count; i++) {
+                            const a = (i / count) * Math.PI * 2 + player.facingAngle + w * 0.18;
+                            const speed = w === 0 ? 470 : 390;
+                            game.projectilePool.spawn(
+                                player.x + Math.cos(a) * (player.radius + 6), player.y + Math.sin(a) * (player.radius + 6),
+                                Math.cos(a) * speed, Math.sin(a) * speed, dmg, false,
+                                { style: "arrow", color: "#3d5a35", radius: 6, pierceLeft: pierce }
+                            );
+                        }
+                    }
+                } else if (this.id === "elementalOrbit") {
+                    this.activeTimer = 8.0 + this.getStacks("eo_dur") * 4.0; this.orbitAngle = 0;
+                } else if (this.id === "potionRush") {
+                    this.activeTimer = 12.0 + this.getStacks("pr_dur") * 4.0;
+                    if (this.getStacks("pr_inv") > 0) player.invulnTimer = Math.max(player.invulnTimer, 1.2);
+                }
+                return true;
+            }
+            update(dt, player, game) {
+                if (this.cooldownTimer > 0) this.cooldownTimer = Math.max(0, this.cooldownTimer - dt);
+                if (this.healFlash > 0) this.healFlash = Math.max(0, this.healFlash - dt);
+                if (this.drBuffTimer > 0) this.drBuffTimer = Math.max(0, this.drBuffTimer - dt);
+                if (this.hotTimer > 0) {
+                    this.hotTimer = Math.max(0, this.hotTimer - dt);
+                    player.stats.hp = Math.min(player.stats.maxHp, player.stats.hp + (6 + this.getStacks("wh_hot") * 5) * dt);
+                }
+                if (this.activeTimer <= 0) { player.speedMultiplier = 1.0; player.attackSpeedMultiplier = 1.0; return; }
+                this.activeTimer = Math.max(0, this.activeTimer - dt);
+
+                if (this.id === "swordSpin") {
+                    this.orbitAngle += dt * 11; this.tickTimer -= dt;
+                    if (this.tickTimer <= 0) {
+                        this.tickTimer = 0.25;
+                        const radius = 84 + this.getStacks("ss_rad") * 22;
+                        const dmg = Math.max(8, player.stats.abilityDamage * 0.42);
+                        const extraLs = this.getStacks("ss_ls") * 0.1;
+                        const enemies = game.enemyPool.items;
+                        for (let i = 0; i < enemies.length; i++) {
+                            const e = enemies[i]; if (!e.active) continue;
+                            const dx = e.x - player.x, dy = e.y - player.y, maxD = radius + e.radius;
+                            if (dx * dx + dy * dy <= maxD * maxD) {
+                                const died = e.takeDamage(dmg);
+                                game.dmgNumbers.spawn(e.x, e.y, dmg, "#2b3847");
+                                player.stats.applyLifesteal(dmg, extraLs);
+                                if (died) game.onEnemyKilled(e);
+                            }
+                        }
+                    }
+                } else if (this.id === "quickDash") {
+                    player.x += this.dashDirX * this.dashSpeed * dt;
+                    player.y += this.dashDirY * this.dashSpeed * dt;
+                    if (this.getStacks("qd_dmg") > 0) {
+                        const dmg = player.stats.abilityDamage * (0.55 + this.getStacks("qd_dmg") * 0.35);
+                        const enemies = game.enemyPool.items;
+                        for (let i = 0; i < enemies.length; i++) {
+                            const e = enemies[i]; if (!e.active) continue;
+                            const lastHit = this.orbHitCooldowns.get(e) || 0;
+                            if (game.runTime - lastHit < 0.25) continue;
+                            const dx = e.x - player.x, dy = e.y - player.y, maxD = player.radius + e.radius + 14;
+                            if (dx * dx + dy * dy <= maxD * maxD) {
+                                this.orbHitCooldowns.set(e, game.runTime);
+                                game.dmgNumbers.spawn(e.x, e.y, dmg, "#3d314a");
+                                if (e.takeDamage(dmg)) game.onEnemyKilled(e);
+                            }
+                        }
+                    }
+                } else if (this.id === "elementalOrbit") {
+                    this.orbitAngle += dt * (3.6 + this.getStacks("eo_cd") * 1.4);
+                    const orbitR = 72 + this.getStacks("eo_rad") * 24, orbCount = 4 + this.getStacks("eo_orb") * 2;
+                    const dmg = Math.max(10, player.stats.abilityDamage * 0.6), enemies = game.enemyPool.items;
+                    for (let k = 0; k < orbCount; k++) {
+                        const a = this.orbitAngle + (k * Math.PI * 2 / orbCount);
+                        const ox = player.x + Math.cos(a) * orbitR, oy = player.y + Math.sin(a) * orbitR;
+                        for (let i = 0; i < enemies.length; i++) {
+                            const e = enemies[i]; if (!e.active) continue;
+                            const lastHit = this.orbHitCooldowns.get(e) || 0;
+                            if (game.runTime - lastHit < 0.35) continue;
+                            const dx = e.x - ox, dy = e.y - oy, hitD = 16 + e.radius;
+                            if (dx * dx + dy * dy <= hitD * hitD) {
+                                this.orbHitCooldowns.set(e, game.runTime);
+                                game.dmgNumbers.spawn(e.x, e.y, dmg, "#2e548a");
+                                const died = e.takeDamage(dmg);
+                                player.stats.applyLifesteal(dmg);
+                                if (died) game.onEnemyKilled(e);
+                            }
+                        }
+                    }
+                } else if (this.id === "potionRush") {
+                    player.speedMultiplier = 2.0; player.attackSpeedMultiplier = 1 + this.getStacks("pr_as") * 0.45;
+                    if (this.activeTimer <= 0) { player.speedMultiplier = 1.0; player.attackSpeedMultiplier = 1.0; }
+                }
+            }
+            renderWorld(ctx, player, boilSeed) {
+                if (this.healFlash > 0) {
+                    ctx.save(); ctx.globalAlpha = this.healFlash;
+                    SketchDrawer.circle(ctx, player.x, player.y, player.radius + 14 + (1 - this.healFlash) * 16, { seed: 310 + boilSeed, wobble: 1.4, strokeWidth: 2.2, color: "#2d8a4e", fill: "rgba(110,215,140,0.18)" });
+                    ctx.restore();
+                }
+                if (this.activeTimer <= 0) return;
+                if (this.id === "swordSpin") {
+                    const radius = 82 + this.getStacks("ss_rad") * 22;
+                    ctx.save(); ctx.translate(player.x, player.y);
+                    SketchDrawer.circle(ctx, 0, 0, radius, { seed: 410 + boilSeed, wobble: 1.8, segments: 20, strokeWidth: 1.8, color: "rgba(70,82,96,0.45)", fill: "rgba(180,195,210,0.10)" });
+                    for (let b = 0; b < 2; b++) { const a = this.orbitAngle + b * Math.PI; SketchDrawer.line(ctx, Math.cos(a) * 20, Math.sin(a) * 20, Math.cos(a) * (radius + 4), Math.sin(a) * (radius + 4), 415 + b, 1.0, 4.0, "#2b3847"); }
+                    ctx.restore();
+                } else if (this.id === "quickDash") {
+                    SketchDrawer.line(ctx, player.x - this.dashDirX * 42, player.y - this.dashDirY * 42, player.x, player.y, 420 + boilSeed, 1.2, 3.0, "rgba(45,45,55,0.42)");
+                } else if (this.id === "elementalOrbit") {
+                    const orbitR = 72 + this.getStacks("eo_rad") * 24, orbCount = 4 + this.getStacks("eo_orb") * 2;
+                    for (let k = 0; k < orbCount; k++) {
+                        const a = this.orbitAngle + (k * Math.PI * 2 / orbCount);
+                        ctx.save(); ctx.translate(player.x + Math.cos(a) * orbitR, player.y + Math.sin(a) * orbitR);
+                        const el = k % 4;
+                        if (el === 0) SketchDrawer.poly(ctx, [[0, -12], [7, 2], [4, 9], [-4, 9], [-7, 2]], { seed: 440 + boilSeed, strokeWidth: 1.8, color: "#9c2b14", fill: "#f29b38" });
+                        else if (el === 1) SketchDrawer.poly(ctx, [[0, -11], [7, 3], [0, 9], [-7, 3]], { seed: 441 + boilSeed, strokeWidth: 1.8, color: "#1d5785", fill: "#7bc2f5" });
+                        else if (el === 2) SketchDrawer.poly(ctx, [[-7, -5], [-2, -9], [7, -4], [8, 5], [-2, 9], [-8, 4]], { seed: 442 + boilSeed, strokeWidth: 1.8, color: "#4d3c28", fill: "#a68e74" });
+                        else SketchDrawer.circle(ctx, 0, 0, 8, { seed: 443 + boilSeed, wobble: 1.2, segments: 10, strokeWidth: 1.8, color: "#4b6b6e", fill: "rgba(215,240,242,0.7)" });
+                        ctx.restore();
+                    }
+                } else if (this.id === "potionRush") {
+                    SketchDrawer.circle(ctx, player.x, player.y, player.radius + 7, { seed: 450 + boilSeed, wobble: 1.4, strokeWidth: 2, color: "rgba(75,165,95,0.65)" });
+                }
+            }
+            renderIcon(ctx, cx, cy, r) {
+                if (this.id === "swordSpin") { SketchDrawer.line(ctx, cx - r * 0.5, cy + r * 0.5, cx + r * 0.5, cy - r * 0.5, 601, 0.5, 3.0, "#23201c"); SketchDrawer.line(ctx, cx - r * 0.3, cy + r * 0.1, cx + r * 0.1, cy + r * 0.3, 602, 0.4, 2.2, "#23201c"); }
+                else if (this.id === "quickDash") { SketchDrawer.line(ctx, cx - r * 0.5, cy - 5, cx + r * 0.4, cy - 5, 603, 0.5, 2.4, "#23201c"); SketchDrawer.line(ctx, cx - r * 0.3, cy + 5, cx + r * 0.5, cy + 5, 604, 0.5, 2.4, "#23201c"); }
+                else if (this.id === "woundHeal") { SketchDrawer.line(ctx, cx, cy - r * 0.45, cx, cy + r * 0.45, 605, 0.4, 4.0, "#2d8a4e"); SketchDrawer.line(ctx, cx - r * 0.45, cy, cx + r * 0.45, cy, 606, 0.4, 4.0, "#2d8a4e"); }
+                else if (this.id === "arrowBurst") { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; SketchDrawer.line(ctx, cx + Math.cos(a) * 4, cy + Math.sin(a) * 4, cx + Math.cos(a) * r * 0.58, cy + Math.sin(a) * r * 0.58, 610 + i, 0.4, 2, "#3d5a35"); } }
+                else if (this.id === "elementalOrbit") { const cols = ["#e8762c", "#4aa3e0", "#8c7258", "#6da6ab"]; for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; SketchDrawer.circle(ctx, cx + Math.cos(a) * r * 0.42, cy + Math.sin(a) * r * 0.42, 4.2, { seed: 620 + i, strokeWidth: 1.4, color: "#23201c", fill: cols[i] }); } }
+                else if (this.id === "potionRush") { SketchDrawer.poly(ctx, [[cx - 5, cy - 9], [cx + 5, cy - 9], [cx + 9, cy + 7], [cx - 9, cy + 7]], { seed: 630, strokeWidth: 1.8, color: "#23201c", fill: "#7ed68e" }); }
+            }
+        }
+
+        const CHARACTERS = [
+            { id: "warrior", name: "Warrior", role: "Melee", price: 0, abilityDef: { id: "swordSpin", name: "Sword Spin", manaCost: 30, cooldown: 12, duration: 4 }, desc: "Sword Spin: 4s AoE blade", stats: { maxHp: 135, maxMana: 90, manaRegen: 4.5, moveSpeed: 235, damageReduction: 0.14, lifesteal: 0.04, attackDamage: 32, abilityDamage: 38 }, accent: "#4a657d", fill: "#e6ecf0" },
+            { id: "archer", name: "Archer", role: "Ranged", price: 120, abilityDef: { id: "arrowBurst", name: "Arrow Burst", manaCost: 25, cooldown: 8, duration: 0 }, desc: "Arrow Burst: 8-way volley", stats: { maxHp: 95, maxMana: 105, manaRegen: 5.5, moveSpeed: 265, damageReduction: 0.04, lifesteal: 0.03, attackDamage: 27, abilityDamage: 36 }, accent: "#3d5e39", fill: "#e7f0e6" },
+            { id: "beastman", name: "Beastman", role: "Melee", price: 160, abilityDef: { id: "woundHeal", name: "Wound Heal", manaCost: 25, cooldown: 15, duration: 0 }, desc: "Wound Heal: restore HP", stats: { maxHp: 125, maxMana: 95, manaRegen: 4.8, moveSpeed: 255, damageReduction: 0.08, lifesteal: 0.08, attackDamage: 28, abilityDamage: 40 }, accent: "#6e4b30", fill: "#f0e8df" },
+            { id: "assassin", name: "Assassin", role: "Melee", price: 220, abilityDef: { id: "quickDash", name: "Quick Dash", manaCost: 15, cooldown: 4, duration: 0.15 }, desc: "Quick Dash: fast burst", stats: { maxHp: 90, maxMana: 100, manaRegen: 6.0, moveSpeed: 285, damageReduction: 0.04, lifesteal: 0.06, attackDamage: 30, abilityDamage: 35 }, accent: "#3d314a", fill: "#ebe6f0" },
+            { id: "alchemist", name: "Alchemist", role: "Ranged", price: 260, abilityDef: { id: "potionRush", name: "Potion Rush", manaCost: 30, cooldown: 20, duration: 12 }, desc: "Potion Rush: 2x speed 12s", stats: { maxHp: 100, maxMana: 115, manaRegen: 5.8, moveSpeed: 255, damageReduction: 0.05, lifesteal: 0.04, attackDamage: 24, abilityDamage: 42 }, accent: "#387059", fill: "#e6f2ed" },
+            { id: "mage", name: "Mage", role: "Ranged", price: 320, abilityDef: { id: "elementalOrbit", name: "Elemental Orbit", manaCost: 35, cooldown: 15, duration: 8 }, desc: "Elemental Orbit: 4 orbs", stats: { maxHp: 85, maxMana: 135, manaRegen: 7.0, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.02, attackDamage: 22, abilityDamage: 50 }, accent: "#2e548a", fill: "#e6edf7" }
+        ];
+
+        function drawCharacterSprite(ctx, charDef, x, y, r, facingAngle = 0, bob = 0, stride = 0, seed = 60, fillOverride = null) {
+            ctx.save(); ctx.translate(x, y);
+            const perpX = -Math.sin(facingAngle), perpY = Math.cos(facingAngle);
+            const fwdX = Math.cos(facingAngle), fwdY = Math.sin(facingAngle);
+            const bodyFill = fillOverride || charDef.fill;
+
+            SketchDrawer.circle(ctx, perpX * (r * 0.34) + fwdX * stride, perpY * (r * 0.34) + fwdY * stride + r * 0.45, r * 0.22, { seed: seed + 1, wobble: 0.4, segments: 7, strokeWidth: 1.4, color: "#23201c", fill: "#d9c8ad" });
+            SketchDrawer.circle(ctx, -perpX * (r * 0.34) - fwdX * stride, -perpY * (r * 0.34) - fwdY * stride + r * 0.45, r * 0.22, { seed: seed + 2, wobble: 0.4, segments: 7, strokeWidth: 1.4, color: "#23201c", fill: "#d9c8ad" });
+            SketchDrawer.circle(ctx, 0, bob, r * 0.88, { seed, wobble: 1.0, strokeWidth: 2.0, color: "#23201c", fill: bodyFill });
+
+            const id = charDef.id;
+            if (id === "warrior") {
+                SketchDrawer.line(ctx, -r * 0.58, bob - r * 0.4, r * 0.58, bob - r * 0.4, seed + 4, 0.6, 2.8, charDef.accent);
+                SketchDrawer.line(ctx, fwdX * r * 0.48 + perpX * (r * 0.42), bob + fwdY * r * 0.48 + perpY * (r * 0.42), fwdX * (r * 1.42) + perpX * (r * 0.22), bob + fwdY * (r * 1.42) + perpY * (r * 0.22), seed + 5, 0.6, 3.0, "#3a4652");
+            } else if (id === "assassin") {
+                SketchDrawer.poly(ctx, [[-r * 0.75, bob - 2], [0, bob - r * 1.05], [r * 0.75, bob - 2]], { seed: seed + 4, wobble: 0.6, strokeWidth: 1.8, color: "#23201c", fill: charDef.accent });
+                SketchDrawer.line(ctx, fwdX * r * 0.48 + perpX * (r * 0.38), bob + fwdY * r * 0.48 + perpY * (r * 0.38), fwdX * (r * 1.32) + perpX * (r * 0.22), bob + fwdY * (r * 1.32) + perpY * (r * 0.22), seed + 5, 0.5, 2.2, "#23201c");
+            } else if (id === "beastman") {
+                SketchDrawer.poly(ctx, [[-r * 0.65, bob - r * 0.35], [-r * 0.78, bob - r * 1.0], [-r * 0.18, bob - r * 0.65]], { seed: seed + 4, wobble: 0.6, strokeWidth: 1.8, color: "#3d2817", fill: "#b89068" });
+                SketchDrawer.poly(ctx, [[r * 0.65, bob - r * 0.35], [r * 0.78, bob - r * 1.0], [r * 0.18, bob - r * 0.65]], { seed: seed + 5, wobble: 0.6, strokeWidth: 1.8, color: "#3d2817", fill: "#b89068" });
+            } else if (id === "archer") {
+                SketchDrawer.line(ctx, -r * 0.55, bob - r * 0.32, r * 0.55, bob - r * 0.32, seed + 4, 0.6, 2.6, charDef.accent);
+                SketchDrawer.line(ctx, fwdX * (r * 1.08) - perpX * (r * 0.48), bob + fwdY * (r * 1.08) - perpY * (r * 0.48), fwdX * (r * 1.08) + perpX * (r * 0.48), bob + fwdY * (r * 1.08) + perpY * (r * 0.48), seed + 5, 1.0, 2.2, "#4a3322");
+            } else if (id === "mage") {
+                SketchDrawer.poly(ctx, [[-r * 0.8, bob - r * 0.25], [0, bob - r * 1.25], [r * 0.8, bob - r * 0.25]], { seed: seed + 4, wobble: 0.6, strokeWidth: 1.9, color: "#1d3557", fill: charDef.accent });
+                SketchDrawer.circle(ctx, fwdX * (r * 1.25) + perpX * (r * 0.32), bob + fwdY * (r * 1.25) + perpY * (r * 0.32), r * 0.22, { seed: seed + 6, strokeWidth: 1.3, color: "#1d3557", fill: "#7bc2f5" });
+            } else if (id === "alchemist") {
+                SketchDrawer.line(ctx, -r * 0.5, bob - 2, r * 0.5, bob - 2, seed + 4, 0.5, 3.8, "#3a403d");
+                SketchDrawer.circle(ctx, -r * 0.26, bob - 2, r * 0.23, { seed: seed + 5, strokeWidth: 1.3, color: "#23201c", fill: "#9ee6b0" });
+                SketchDrawer.circle(ctx, r * 0.26, bob - 2, r * 0.23, { seed: seed + 6, strokeWidth: 1.3, color: "#23201c", fill: "#9ee6b0" });
+            }
+
+            const eyeBaseX = fwdX * (r * 0.32), eyeBaseY = bob + fwdY * (r * 0.32);
+            const eyeR = Math.max(1.5, r * 0.11);
+            ctx.fillStyle = "#23201c";
+            ctx.beginPath();
+            ctx.arc(eyeBaseX + perpX * (r * 0.2), eyeBaseY + perpY * (r * 0.2), eyeR, 0, Math.PI * 2);
+            ctx.arc(eyeBaseX - perpX * (r * 0.2), eyeBaseY - perpY * (r * 0.2), eyeR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 10. PLAYER CLASS
+         * ============================================================================
+         */
+        class Player {
+            constructor() {
+                this.x = 0; this.y = 0; this.radius = 18;
+                this.facingAngle = 0; this.walkPhase = 0; this.isMoving = false;
+                this.stats = new PlayerStats();
+                this.characterDef = CHARACTERS[0];
+                this.ability = new Ability(this.characterDef.abilityDef);
+                this.speedMultiplier = 1.0; this.attackSpeedMultiplier = 1.0;
+                this.skills = new Set(); this.secondWindUsed = false;
+                this.shieldAngle = 0; this.shieldHitCooldowns = new WeakMap();
+                this.invulnTimer = 0; this.hitFlash = 0; this.slowTimer = 0;
+                this.fireRate = 4.0; this.fireCooldown = 0;
+                this.onLevelUp = null; this.onDeath = null;
+            }
+            get hp() { return this.stats.hp; } set hp(v) { this.stats.hp = v; }
+            get maxHp() { return this.stats.maxHp; } set maxHp(v) { this.stats.maxHp = v; }
+            get speed() { return this.stats.moveSpeed * this.speedMultiplier; }
+            hasSkill(id) { return this.skills.has(id); }
+
+            reset(x = 0, y = 0, charDef = null, metaUpgrades = null) {
+                if (charDef) { this.characterDef = charDef; this.ability = new Ability(charDef.abilityDef); }
+                this.x = x; this.y = y; this.stats.reset(this.characterDef.stats, metaUpgrades);
+                this.ability.reset(); this.skills.clear(); this.secondWindUsed = false;
+                this.speedMultiplier = 1.0; this.attackSpeedMultiplier = 1.0;
+                this.shieldAngle = 0; this.invulnTimer = 0; this.facingAngle = 0;
+                this.walkPhase = 0; this.isMoving = false; this.hitFlash = 0; this.slowTimer = 0; this.fireCooldown = 0;
+                this.fireRate = this.characterDef.role === "Melee" ? 3.2 : 4.0;
+            }
+
+            takeDamage(rawAmount, attacker = null, game = null) {
+                if (this.stats.hp <= 0 || this.invulnTimer > 0) return;
+                const bonusDR = this.ability.drBuffTimer > 0 ? 0.2 : 0;
+                const dealt = this.stats.applyIncomingDamage(rawAmount, bonusDR);
+                this.hitFlash = 0.16;
+                if (game) game.dmgNumbers.spawn(this.x, this.y, dealt, "#b52b21");
+                if (attacker && this.hasSkill("thorns")) {
+                    if (attacker.takeDamage(Math.max(4, dealt * 0.5)) && game) game.onEnemyKilled(attacker);
+                }
+                if (this.stats.hp <= 0) {
+                    if (this.hasSkill("secondWind") && !this.secondWindUsed) {
+                        this.secondWindUsed = true; this.stats.hp = Math.round(this.stats.maxHp * 0.5); this.invulnTimer = 1.8;
+                    } else if (typeof this.onDeath === "function") this.onDeath();
+                }
+            }
+
+            applySlow(duration = 0.8) { this.slowTimer = Math.max(this.slowTimer, duration); }
+            update(dt, joystickVector) {
+                this.stats.update(dt);
+                if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+                if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+                if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+                if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+                if (this.hasSkill("orbitingShield")) this.shieldAngle += dt * 3.8;
+
+                const mag = Math.hypot(joystickVector.x, joystickVector.y);
+                const slowMult = this.slowTimer > 0 ? 0.65 : 1.0;
+                if (mag > 0.01) {
+                    this.isMoving = true;
+                    const moveSpd = this.stats.moveSpeed * this.speedMultiplier * slowMult;
+                    this.x += joystickVector.x * moveSpd * dt; this.y += joystickVector.y * moveSpd * dt;
+                    this.facingAngle = Math.atan2(joystickVector.y, joystickVector.x);
+                    this.walkPhase += dt * 11 * Math.min(1, mag);
+                } else {
+                    this.isMoving = false; this.walkPhase += dt * 2.2;
+                }
+            }
+            render(ctx, boilSeed = 0) {
+                const bob = this.isMoving ? Math.sin(this.walkPhase) * 2.4 : Math.sin(this.walkPhase) * 1.0;
+                const stride = this.isMoving ? Math.sin(this.walkPhase) * 5.0 : 0;
+                if (this.invulnTimer > 0) SketchDrawer.circle(ctx, this.x, this.y, this.radius + 9, { seed: 91 + boilSeed, strokeWidth: 2, color: "rgba(91,142,201,0.65)" });
+                if (this.hasSkill("orbitingShield")) {
+                    const sx = this.x + Math.cos(this.shieldAngle) * 54, sy = this.y + Math.sin(this.shieldAngle) * 54;
+                    SketchDrawer.poly(ctx, [[sx - 8, sy - 9], [sx + 8, sy - 9], [sx + 6, sy + 4], [sx, sy + 11], [sx - 6, sy + 4]], { seed: 95 + boilSeed, strokeWidth: 2.0, color: "#234966", fill: "#c8dcf0" });
+                }
+                SketchDrawer.circle(ctx, this.x + 2, this.y + this.radius * 0.85, this.radius * 0.72, { seed: 55, wobble: 0.7, strokeWidth: 0.5, color: "rgba(35,32,28,0.06)", fill: "rgba(35,32,28,0.12)" });
+                drawCharacterSprite(ctx, this.characterDef, this.x, this.y, this.radius, this.facingAngle, bob, stride, 60 + boilSeed, this.hitFlash > 0 ? "#e89b92" : (this.slowTimer > 0 ? "#d2dfec" : null));
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 11. PROJECTILE & XP ORB POOLS
+         * ============================================================================
+         */
+        class Projectile {
+            constructor() {
+                this.active = false; this.isEnemy = false; this.style = "default";
+                this.x = 0; this.y = 0; this.vx = 0; this.vy = 0;
+                this.radius = 6; this.damage = 25; this.life = 0; this.maxLife = 2.0;
+                this.color = "#234966"; this.appliesSlow = false;
+                this.pierceLeft = 0; this.bounced = false; this.seed = 0;
+            }
+            spawn(x, y, vx, vy, damage = 25, isEnemy = false, options = {}) {
+                this.active = true; this.isEnemy = isEnemy; this.style = options.style || "default";
+                this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.damage = damage;
+                this.radius = options.radius || (isEnemy ? 6.5 : 6);
+                this.maxLife = options.maxLife || (isEnemy ? 2.8 : 2.0); this.life = this.maxLife;
+                this.color = options.color || (isEnemy ? "#7a2323" : "#234966");
+                this.appliesSlow = !!options.appliesSlow; this.pierceLeft = options.pierceLeft || 0;
+                this.bounced = false; this.seed = Math.random() * 1000;
+            }
+            update(dt, camLeft, camTop, camRight, camBottom) {
+                if (!this.active) return;
+                this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt;
+                if (this.life <= 0 || this.x < camLeft - 64 || this.x > camRight + 64 || this.y < camTop - 64 || this.y > camBottom + 64) this.active = false;
+            }
+            render(ctx) {
+                if (!this.active) return;
+                if (this.style === "slash") {
+                    const a = Math.atan2(this.vy, this.vx), px = -Math.sin(a) * 14, py = Math.cos(a) * 14;
+                    SketchDrawer.line(ctx, this.x - px, this.y - py, this.x + px, this.y + py, this.seed, 0.9, 3.6, this.color);
+                } else if (this.style === "arrow") {
+                    SketchDrawer.line(ctx, this.x - this.vx * 0.04, this.y - this.vy * 0.04, this.x, this.y, this.seed, 0.5, 2.2, "#4a3322");
+                    SketchDrawer.circle(ctx, this.x, this.y, 3.0, { seed: this.seed + 2, strokeWidth: 1.4, color: "#23201c", fill: "#c2b8aa" });
+                } else if (this.style === "vial") {
+                    SketchDrawer.circle(ctx, this.x, this.y, 5.5, { seed: this.seed, wobble: 0.7, strokeWidth: 1.6, color: "#224a38", fill: "#7ed68e" });
+                } else {
+                    SketchDrawer.line(ctx, this.x - this.vx * 0.032, this.y - this.vy * 0.032, this.x, this.y, this.seed, 0.8, this.isEnemy ? 2.4 : 2.8, this.color);
+                    SketchDrawer.circle(ctx, this.x, this.y, this.radius * 0.7, { seed: this.seed + 5, wobble: 0.6, segments: 7, strokeWidth: 1.4, color: this.color, fill: this.isEnemy ? "#f2d6d2" : "#dbe8f2" });
+                }
+            }
+        }
+
+        class ProjectilePool {
+            constructor(size = 240) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new Projectile()); }
+            spawn(x, y, vx, vy, damage, isEnemy = false, options = {}) {
+                for (let i = 0; i < this.items.length; i++) { const p = this.items[i]; if (!p.active) { p.spawn(x, y, vx, vy, damage, isEnemy, options); return p; } }
+                return null;
+            }
+            countActive() { let c = 0; for (let i = 0; i < this.items.length; i++) if (this.items[i].active) c++; return c; }
+            clear() { for (let i = 0; i < this.items.length; i++) this.items[i].active = false; }
+        }
+
+        class XpOrb {
+            constructor() { this.active = false; this.x = 0; this.y = 0; this.value = 10; this.radius = 6; this.seed = 0; this.bobPhase = 0; }
+            spawn(x, y, value) { this.active = true; this.x = x; this.y = y; this.value = value; this.radius = value >= 30 ? 8 : (value >= 15 ? 7 : 5.5); this.seed = Math.random() * 1000; this.bobPhase = Math.random() * Math.PI * 2; }
+            update(dt, player, onCollect) {
+                if (!this.active) return;
+                this.bobPhase += dt * 4;
+                const dx = player.x - this.x, dy = player.y - this.y, dist = Math.hypot(dx, dy);
+                if (dist < 125 && dist > 0.1) { const pull = 280 * (1 - dist / 125) + 120; this.x += (dx / dist) * pull * dt; this.y += (dy / dist) * pull * dt; }
+                if (dist < player.radius + this.radius + 4) { this.active = false; if (typeof onCollect === "function") onCollect(this.value); }
+            }
+            render(ctx) {
+                if (!this.active) return;
+                const by = Math.sin(this.bobPhase) * 2, r = this.radius;
+                SketchDrawer.poly(ctx, [[this.x, this.y + by - r], [this.x + r * 0.8, this.y + by], [this.x, this.y + by + r], [this.x - r * 0.8, this.y + by]], { seed: this.seed, wobble: 0.5, strokeWidth: 1.5, color: "#2c5e42", fill: "#a5e0bc" });
+            }
+        }
+
+        class XpOrbPool {
+            constructor(size = 100) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new XpOrb()); }
+            spawn(x, y, value) { for (let i = 0; i < this.items.length; i++) { const o = this.items[i]; if (!o.active) { o.spawn(x, y, value); return o; } } return null; }
+            clear() { for (let i = 0; i < this.items.length; i++) this.items[i].active = false; }
+        }
+
+        /**
+         * ============================================================================
+         * 12. ENEMY ROSTER (ALL 16 TYPES — Clean Sketch Outlines & Flat Light Fills)
+         * ============================================================================
+         */
+        const ENEMY_TYPES = {
+            blueSlime: { id: "blueSlime", name: "Blue Slime", role: "melee", tier: 1, minLevel: 1, hp: 30, speed: 62, damage: 6, radius: 14, xp: 8 },
+            wolf: { id: "wolf", name: "Wolf", role: "melee", tier: 2, minLevel: 1, hp: 46, speed: 122, damage: 9, radius: 15, xp: 11 },
+            goblin: { id: "goblin", name: "Goblin", role: "melee", tier: 3, minLevel: 2, hp: 62, speed: 98, damage: 11, radius: 15, xp: 13 },
+            bigSpider: { id: "bigSpider", name: "Big Spider", role: "melee", tier: 4, minLevel: 3, hp: 82, speed: 108, damage: 14, radius: 18, xp: 16 },
+            orc: { id: "orc", name: "Orc", role: "melee", tier: 5, minLevel: 4, hp: 135, speed: 84, damage: 19, radius: 20, xp: 20 },
+            stoneGolem: { id: "stoneGolem", name: "Stone Golem", role: "melee", tier: 6, minLevel: 5, hp: 230, speed: 56, damage: 25, radius: 24, xp: 28 },
+            vampire: { id: "vampire", name: "Vampire", role: "melee", tier: 7, minLevel: 6, hp: 185, speed: 128, damage: 22, radius: 18, xp: 30, lifesteal: 0.25 },
+            demon: { id: "demon", name: "Demon", role: "melee", tier: 8, minLevel: 7, hp: 290, speed: 98, damage: 30, radius: 22, xp: 38 },
+            dragon: { id: "dragon", name: "Dragon", role: "melee", tier: 9, minLevel: 8, hp: 460, speed: 86, damage: 38, radius: 28, xp: 55 },
+            greenSlime: { id: "greenSlime", name: "Green Slime", role: "ranged", tier: 1, minLevel: 1, hp: 34, speed: 58, damage: 7, radius: 14, xp: 10, prefMin: 160, prefMax: 260, fireRate: 0.45, projSpeed: 190, burst: 1, projColor: "#3a6b35" },
+            skeleton: { id: "skeleton", name: "Skeleton", role: "ranged", tier: 2, minLevel: 2, hp: 58, speed: 78, damage: 11, radius: 15, xp: 14, prefMin: 190, prefMax: 290, fireRate: 0.6, projSpeed: 260, burst: 1, projColor: "#5c544b" },
+            goblinShaman: { id: "goblinShaman", name: "Goblin Shaman", role: "ranged", tier: 3, minLevel: 3, hp: 76, speed: 74, damage: 12, radius: 16, xp: 18, prefMin: 200, prefMax: 310, fireRate: 0.5, projSpeed: 230, burst: 3, spread: 0.28, projColor: "#6f3c80" },
+            bandit: { id: "bandit", name: "Bandit", role: "ranged", tier: 4, minLevel: 4, hp: 95, speed: 122, damage: 15, radius: 16, xp: 20, prefMin: 170, prefMax: 270, fireRate: 0.78, projSpeed: 310, burst: 1, projColor: "#4a3328" },
+            scorpion: { id: "scorpion", name: "Scorpion", role: "ranged", tier: 5, minLevel: 5, hp: 115, speed: 128, damage: 16, radius: 18, xp: 24, prefMin: 160, prefMax: 250, fireRate: 0.7, projSpeed: 290, burst: 1, appliesSlow: true, projColor: "#6b541b" },
+            witch: { id: "witch", name: "Witch", role: "ranged", tier: 6, minLevel: 6, hp: 140, speed: 86, damage: 28, radius: 17, xp: 32, prefMin: 220, prefMax: 330, fireRate: 0.58, projSpeed: 280, burst: 1, projColor: "#8f2c73" },
+            hydra: { id: "hydra", name: "Hydra", role: "ranged", tier: 7, minLevel: 8, hp: 360, speed: 68, damage: 22, radius: 26, xp: 52, prefMin: 210, prefMax: 320, fireRate: 0.92, projSpeed: 275, burst: 3, spread: 0.34, projColor: "#285d52" }
+        };
+        const ENEMY_LIST = Object.values(ENEMY_TYPES);
+
+        class Enemy {
+            constructor() {
+                this.active = false; this.def = ENEMY_TYPES.blueSlime;
+                this.x = 0; this.y = 0; this.radius = 15; this.speed = 62;
+                this.hp = 30; this.maxHp = 30; this.contactDamage = 6; this.xpValue = 8;
+                this.attackCooldown = 0; this.attackInterval = 0.75; this.fireCooldown = 1.2;
+                this.hitFlash = 0; this.wobblePhase = 0; this.seed = 0;
+                this.poisonTimer = 0; this.slowTimer = 0;
+            }
+            spawn(x, y, def, diffMult = 1.0) {
+                this.active = true; this.def = def; this.x = x; this.y = y; this.radius = def.radius;
+                this.speed = def.speed * (1 + (diffMult - 1) * 0.22);
+                this.maxHp = Math.round(def.hp * diffMult); this.hp = this.maxHp;
+                this.contactDamage = Math.round(def.damage * (1 + (diffMult - 1) * 0.55));
+                this.xpValue = def.xp; this.attackCooldown = 0; this.fireCooldown = 0.8 + Math.random() * 0.9;
+                this.hitFlash = 0; this.wobblePhase = Math.random() * Math.PI * 2; this.seed = Math.random() * 1000;
+                this.poisonTimer = 0; this.slowTimer = 0;
+            }
+            takeDamage(amount) {
+                this.hp -= amount; this.hitFlash = 0.11;
+                if (this.hp <= 0) { this.active = false; return true; }
+                return false;
+            }
+            update(dt, player, projectilePool, onKill) {
+                if (!this.active) return;
+                if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+                if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+                if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+                if (this.poisonTimer > 0) {
+                    this.poisonTimer = Math.max(0, this.poisonTimer - dt);
+                    if (this.takeDamage(12 * dt)) { if (onKill) onKill(this); return; }
+                }
+                const effSpeed = this.speed * (this.slowTimer > 0 ? 0.55 : 1.0);
+                this.wobblePhase += dt * (effSpeed * 0.075);
+                const dx = player.x - this.x, dy = player.y - this.y, dist = Math.hypot(dx, dy) || 1;
+                const nx = dx / dist, ny = dy / dist;
+
+                if (this.def.role === "melee") { this.x += nx * effSpeed * dt; this.y += ny * effSpeed * dt; }
+                else {
+                    if (dist > this.def.prefMax) { this.x += nx * effSpeed * dt; this.y += ny * effSpeed * dt; }
+                    else if (dist < this.def.prefMin) { this.x -= nx * effSpeed * 0.85 * dt; this.y -= ny * effSpeed * 0.85 * dt; }
+                    this.fireCooldown -= dt;
+                    if (this.fireCooldown <= 0 && dist < 520) {
+                        this.fireCooldown = 1 / this.def.fireRate;
+                        const baseAngle = Math.atan2(dy, dx), burst = this.def.burst || 1, spread = this.def.spread || 0;
+                        for (let b = 0; b < burst; b++) {
+                            const a = baseAngle + (burst === 1 ? 0 : (b - (burst - 1) * 0.5) * spread);
+                            projectilePool.spawn(this.x + Math.cos(a) * (this.radius + 4), this.y + Math.sin(a) * (this.radius + 4), Math.cos(a) * this.def.projSpeed, Math.sin(a) * this.def.projSpeed, this.contactDamage, true, { color: this.def.projColor, appliesSlow: !!this.def.appliesSlow, radius: this.def.id === "witch" ? 7.5 : 6 });
+                        }
+                    }
+                }
+            }
+            render(ctx, boilSeed = 0) {
+                if (!this.active) return;
+                const r = this.radius, bob = Math.sin(this.wobblePhase) * 1.6, flash = this.hitFlash > 0;
+                ctx.save(); ctx.translate(this.x, this.y + bob * 0.5);
+                SketchDrawer.circle(ctx, 1, r * 0.8, r * 0.68, { seed: this.seed + 1, wobble: 0.6, strokeWidth: 0.4, color: "rgba(35,32,28,0.06)", fill: "rgba(35,32,28,0.11)" });
+                const id = this.def.id, seed = this.seed + boilSeed;
+
+                if (id === "blueSlime" || id === "greenSlime") {
+                    const col = id === "blueSlime" ? "#2e5f85" : "#2f6b36";
+                    const fill = flash ? "#fff" : (id === "blueSlime" ? "rgba(105,175,220,0.62)" : "rgba(115,195,110,0.62)");
+                    SketchDrawer.poly(ctx, [[-r, r * 0.45], [-r * 0.8, -r * 0.55], [0, -r * 0.9], [r * 0.8, -r * 0.55], [r, r * 0.45]], { seed, wobble: 1.0, strokeWidth: 2.0, color: col, fill });
+                    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(-4, -1, 2, 0, Math.PI * 2); ctx.arc(4, -1, 2, 0, Math.PI * 2); ctx.fill();
+                } else if (id === "wolf") {
+                    SketchDrawer.poly(ctx, [[-r * 1.05, 0], [-r * 0.5, -r * 0.7], [r * 0.6, -r * 0.6], [r * 1.05, 0], [r * 0.5, r * 0.65], [-r * 0.6, r * 0.6]], { seed, wobble: 0.9, strokeWidth: 2.0, color: "#3d3732", fill: flash ? "#fff" : "rgba(130,122,115,0.58)" });
+                    SketchDrawer.line(ctx, -6, -r * 0.6, -10, -r * 1.1, seed + 2, 0.5, 1.8, "#3d3732"); SketchDrawer.line(ctx, 4, -r * 0.6, 9, -r * 1.1, seed + 3, 0.5, 1.8, "#3d3732");
+                } else if (id === "goblin" || id === "goblinShaman") {
+                    const fill = flash ? "#fff" : (id === "goblinShaman" ? "rgba(135,98,160,0.55)" : "rgba(105,148,88,0.58)");
+                    SketchDrawer.line(ctx, -r * 0.7, -2, -r * 1.28, -7, seed + 2, 0.7, 2.0, "#33422c"); SketchDrawer.line(ctx, r * 0.7, -2, r * 1.28, -7, seed + 3, 0.7, 2.0, "#33422c");
+                    SketchDrawer.circle(ctx, 0, 0, r * 0.85, { seed, wobble: 1.1, segments: 9, strokeWidth: 2.0, color: "#2d3b26", fill });
+                    if (id === "goblinShaman") { SketchDrawer.line(ctx, r * 0.9, -r, r * 0.9, r * 0.8, seed + 5, 0.7, 2.2, "#5a3269"); SketchDrawer.circle(ctx, r * 0.9, -r, 4, { seed: seed + 6, strokeWidth: 1.3, color: "#5a3269", fill: "#d9a7eb" }); }
+                } else if (id === "bigSpider") {
+                    for (let i = -1; i <= 1; i++) { SketchDrawer.line(ctx, -r * 0.5, i * 4, -r * 1.28, i * 9 + bob, seed + i, 0.8, 1.6, "#262220"); SketchDrawer.line(ctx, r * 0.5, i * 4, r * 1.28, i * 9 - bob, seed + i + 5, 0.8, 1.6, "#262220"); }
+                    SketchDrawer.circle(ctx, 0, 0, r * 0.78, { seed, wobble: 0.9, segments: 10, strokeWidth: 2.0, color: "#1c1816", fill: flash ? "#fff" : "rgba(65,58,54,0.72)" });
+                } else if (id === "orc") {
+                    SketchDrawer.rect(ctx, -r * 0.82, -r * 0.78, r * 1.64, r * 1.56, { seed, wobble: 1.1, strokeWidth: 2.4, color: "#2d3b22", fill: flash ? "#fff" : "rgba(92,120,70,0.62)" });
+                    SketchDrawer.line(ctx, -6, 6, -8, 0, seed + 4, 0.3, 2.0, "#fff"); SketchDrawer.line(ctx, 6, 6, 8, 0, seed + 5, 0.3, 2.0, "#fff");
+                } else if (id === "stoneGolem") {
+                    SketchDrawer.poly(ctx, [[-r * 0.9, -r * 0.6], [-r * 0.3, -r], [r * 0.4, -r * 0.95], [r, -r * 0.4], [r * 0.85, r * 0.7], [0, r], [-r * 0.8, r * 0.75]], { seed, wobble: 1.2, strokeWidth: 2.5, color: "#3d3b38", fill: flash ? "#fff" : "rgba(130,126,120,0.72)" });
+                } else if (id === "vampire") {
+                    SketchDrawer.poly(ctx, [[-r * 1.1, r * 0.6], [-r * 0.6, -r * 0.9], [0, -r * 0.4], [r * 0.6, -r * 0.9], [r * 1.1, r * 0.6], [0, r]], { seed, wobble: 0.9, strokeWidth: 2.2, color: "#33141c", fill: flash ? "#fff" : "rgba(95,28,45,0.65)" });
+                } else if (id === "demon") {
+                    SketchDrawer.line(ctx, -7, -r * 0.6, -14, -r * 1.2, seed + 2, 0.8, 2.5, "#3a1010"); SketchDrawer.line(ctx, 7, -r * 0.6, 14, -r * 1.2, seed + 3, 0.8, 2.5, "#3a1010");
+                    SketchDrawer.circle(ctx, 0, 0, r * 0.88, { seed, wobble: 1.4, segments: 10, strokeWidth: 2.4, color: "#3d0e0e", fill: flash ? "#fff" : "rgba(180,48,42,0.68)" });
+                } else if (id === "dragon") {
+                    SketchDrawer.poly(ctx, [[-r * 0.6, -4], [-r * 1.45, -r * 0.9], [-r * 1.15, r * 0.4]], { seed: seed + 1, strokeWidth: 2.0, color: "#4d1a14", fill: "rgba(165,65,45,0.42)" });
+                    SketchDrawer.poly(ctx, [[r * 0.6, -4], [r * 1.45, -r * 0.9], [r * 1.15, r * 0.4]], { seed: seed + 2, strokeWidth: 2.0, color: "#4d1a14", fill: "rgba(165,65,45,0.42)" });
+                    SketchDrawer.circle(ctx, 0, 0, r * 0.86, { seed, wobble: 1.4, segments: 11, strokeWidth: 2.5, color: "#3b110c", fill: flash ? "#fff" : "rgba(190,62,40,0.72)" });
+                } else if (id === "skeleton") {
+                    SketchDrawer.circle(ctx, 0, -2, r * 0.78, { seed, wobble: 1.0, segments: 10, strokeWidth: 2.0, color: "#33302c", fill: flash ? "#fff" : "#f2ede4" });
+                } else if (id === "bandit") {
+                    SketchDrawer.circle(ctx, 0, 0, r * 0.82, { seed, wobble: 1.0, strokeWidth: 2.0, color: "#2b211a", fill: flash ? "#fff" : "rgba(120,88,62,0.60)" });
+                    SketchDrawer.line(ctx, -r, -2, r, -2, seed + 3, 0.7, 4.5, "#23201c");
+                } else if (id === "scorpion") {
+                    SketchDrawer.circle(ctx, 0, 0, r * 0.75, { seed, wobble: 1.0, strokeWidth: 2.0, color: "#4d3812", fill: flash ? "#fff" : "rgba(175,135,55,0.64)" });
+                    SketchDrawer.line(ctx, 0, -r * 0.5, 0, -r * 1.25, seed + 4, 1.0, 2.2, "#4d3812");
+                } else if (id === "witch") {
+                    SketchDrawer.poly(ctx, [[-r, -2], [0, -r * 1.5], [r, -2]], { seed: seed + 1, strokeWidth: 2.0, color: "#2e1a36", fill: "rgba(95,52,115,0.72)" });
+                    SketchDrawer.circle(ctx, 0, 4, r * 0.7, { seed, wobble: 0.9, strokeWidth: 2.0, color: "#2e1a36", fill: flash ? "#fff" : "rgba(140,85,150,0.55)" });
+                } else if (id === "hydra") {
+                    for (let h = -1; h <= 1; h++) {
+                        const hx = h * 14, hy = -r * 0.95 + Math.abs(h) * 5;
+                        SketchDrawer.line(ctx, h * 5, 0, hx, hy, seed + h + 2, 1.1, 2.8, "#1f473f");
+                        SketchDrawer.circle(ctx, hx, hy, 7, { seed: seed + h + 9, strokeWidth: 1.8, color: "#1f473f", fill: flash ? "#fff" : "rgba(65,150,130,0.72)" });
+                    }
+                    SketchDrawer.circle(ctx, 0, 4, r * 0.85, { seed, wobble: 1.2, strokeWidth: 2.4, color: "#183831", fill: flash ? "#fff" : "rgba(48,118,104,0.68)" });
+                }
+
+                if (this.poisonTimer > 0) SketchDrawer.circle(ctx, r * 0.6, -r * 0.6, 3.5, { seed: 91, strokeWidth: 1, color: "#224a38", fill: "#7ed68e" });
+                if (this.slowTimer > 0) SketchDrawer.circle(ctx, -r * 0.6, -r * 0.6, 3.5, { seed: 92, strokeWidth: 1, color: "#1d5785", fill: "#8fd0ff" });
+
+                if (this.hp < this.maxHp) {
+                    const bw = Math.max(24, r * 1.6);
+                    SketchDrawer.rect(ctx, -bw * 0.5, -r - 12, bw, 4, { seed: 100, wobble: 0.3, strokeWidth: 0.8, color: "#23201c", fill: "rgba(35,32,28,0.25)" });
+                    ctx.fillStyle = "#c94a3d"; ctx.fillRect(-bw * 0.5 + 1, -r - 11, (bw - 2) * Math.max(0, this.hp / this.maxHp), 2);
+                }
+                ctx.restore();
+            }
+        }
+
+        class EnemyPool {
+            constructor(size = 90) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new Enemy()); }
+            countActive() { let c = 0; for (let i = 0; i < this.items.length; i++) if (this.items[i].active) c++; return c; }
+            spawn(x, y, def, diffMult) { for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (!e.active) { e.spawn(x, y, def, diffMult); return e; } } return null; }
+            clear() { for (let i = 0; i < this.items.length; i++) this.items[i].active = false; }
+        }
+
+        /**
+         * ============================================================================
+         * 13. MENU BACKGROUND (Clean sketch player & enemies, NO hatch stripes)
+         * ============================================================================
+         */
+        class MenuBackground {
+            constructor() { this.enemies = []; this.projectiles = []; this.fireTimer = 0; this.spawnTimer = 0; this.playerAngle = 0; this.orbitTime = 0; }
+            update(dt, width, height) {
+                this.orbitTime += dt;
+                const px = width * 0.5 + Math.cos(this.orbitTime * 0.45) * Math.min(width * 0.08, 60);
+                const py = height * 0.52 + Math.sin(this.orbitTime * 0.6) * Math.min(height * 0.06, 40);
+                this.spawnTimer -= dt;
+                if (this.spawnTimer <= 0 && this.enemies.length < 14) {
+                    this.spawnTimer = 0.55;
+                    const side = Math.floor(Math.random() * 4);
+                    let ex = 0, ey = 0, m = 40;
+                    if (side === 0) { ex = Math.random() * width; ey = -m; }
+                    else if (side === 1) { ex = width + m; ey = Math.random() * height; }
+                    else if (side === 2) { ex = Math.random() * width; ey = height + m; }
+                    else { ex = -m; ey = Math.random() * height; }
+                    this.enemies.push({ x: ex, y: ey, r: 12 + Math.random() * 7, speed: 45 + Math.random() * 30, seed: Math.random() * 500 });
+                }
+                for (let i = this.enemies.length - 1; i >= 0; i--) {
+                    const e = this.enemies[i], dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy);
+                    if (d > 26) { e.x += (dx / d) * e.speed * dt; e.y += (dy / d) * e.speed * dt; } else this.enemies.splice(i, 1);
+                }
+                this.fireTimer -= dt;
+                if (this.fireTimer <= 0 && this.enemies.length > 0) {
+                    let nearest = null, bestDist = Infinity;
+                    for (const e of this.enemies) { const d = Math.hypot(e.x - px, e.y - py); if (d < bestDist) { bestDist = d; nearest = e; } }
+                    if (nearest) {
+                        this.fireTimer = 0.28;
+                        const a = Math.atan2(nearest.y - py, nearest.x - px); this.playerAngle = a;
+                        this.projectiles.push({ x: px + Math.cos(a) * 20, y: py + Math.sin(a) * 20, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, life: 1.4, seed: Math.random() * 500 });
+                    }
+                }
+                for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                    const p = this.projectiles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+                    let hit = false;
+                    for (let j = this.enemies.length - 1; j >= 0; j--) {
+                        const e = this.enemies[j];
+                        if (Math.hypot(p.x - e.x, p.y - e.y) < e.r + 6) { this.enemies.splice(j, 1); hit = true; break; }
+                    }
+                    if (hit || p.life <= 0) this.projectiles.splice(i, 1);
+                }
+            }
+            render(ctx, width, height, boilSeed) {
+                const px = width * 0.5 + Math.cos(this.orbitTime * 0.45) * Math.min(width * 0.08, 60);
+                const py = height * 0.52 + Math.sin(this.orbitTime * 0.6) * Math.min(height * 0.06, 40);
+                ctx.save(); ctx.globalAlpha = 0.42;
+                for (const e of this.enemies) {
+                    SketchDrawer.circle(ctx, e.x, e.y, e.r, {
+                        seed: e.seed + boilSeed, wobble: 1.2, segments: 10,
+                        strokeWidth: 1.8, color: "#5c2e2e", fill: "rgba(180,95,85,0.28)"
+                    });
+                }
+                for (const p of this.projectiles) {
+                    SketchDrawer.line(ctx, p.x - p.vx * 0.032, p.y - p.vy * 0.032, p.x, p.y, p.seed, 0.7, 2.2, "#2c4c63");
+                }
+                SketchDrawer.circle(ctx, px, py, 16, {
+                    seed: 42 + boilSeed, wobble: 1.0, strokeWidth: 2.0,
+                    color: "#23201c", fill: "#fffdf8"
+                });
+                SketchDrawer.line(ctx, px + Math.cos(this.playerAngle) * 10, py + Math.sin(this.playerAngle) * 10, px + Math.cos(this.playerAngle) * 24, py + Math.sin(this.playerAngle) * 24, 43, 0.6, 2.5, "#23201c");
+                ctx.restore();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 14. MAIN GAME CLASS (96x96 Top-Left Clearance, Content-Sized Modals)
+         * ============================================================================
+         */
+        class Game {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext("2d");
+                this.safeProbe = document.getElementById("safe-area-probe");
+                this.width = 0; this.height = 0; this.dpr = 1;
+                this.safeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+                this.saveManager = new SaveManager();
+                this.stateMachine = new StateMachine(GameStates.MENU);
+                this.joystick = new VirtualJoystick();
+                this.menuBg = new MenuBackground();
+                this.camera = new Camera();
+                this.worldMap = new WorldMap();
+                this.player = new Player();
+                this.projectilePool = new ProjectilePool(240);
+                this.enemyPool = new EnemyPool(90);
+                this.xpPool = new XpOrbPool(100);
+                this.dmgNumbers = new DamageNumberPool(48);
+                this.particles = new ParticlePool(80);
+
+                this.showDebug = false;
+                this.fps = 60;
+                this.fpsAccum = 0;
+                this.fpsFrames = 0;
+
+                this.tutorialVisible = false;
+                this.tutorialBtn = new SketchButton("GOT IT", () => {
+                    this.tutorialVisible = false;
+                    this.saveManager.markTutorialSeen();
+                }, { seed: 991, fillColor: "#dcead9", hoverFill: "#c4dec0" });
+
+                this.selectedCharIndex = 0; this.charCardRects = [];
+                this.abilityBtnRect = { cx: 0, cy: 0, r: 34 };
+                this.spawnTimer = 0; this.runTime = 0; this.difficultyMult = 1.0;
+                this.runKills = 0; this.runGold = 0; this.lastRunSummary = null;
+
+                this.shopTab = "characters"; this.shopFeedbackText = ""; this.shopFeedbackTimer = 0;
+                this.shopCardRects = []; this.shopUpgradeRects = [];
+                this.shopScrollY = 0; this.shopScrollDragging = false; this.shopLastDragY = 0;
+                this.shopContentTop = 104;
+                this.shopContentBottom = 300;
+
+                this.levelUpQueue = 0; this.levelUpCards = []; this.levelUpCardRects = []; this.hoveredCardIndex = -1;
+                this.player.onLevelUp = () => { this.levelUpQueue += 1; if (this.stateMachine.current === GameStates.PLAYING) this.openNextLevelUp(); };
+                this.player.onDeath = () => this.handleGameOver();
+
+                this.quitOverlayVisible = false;
+                this.quitConfirmBtn = new SketchButton("Exit", () => this.attemptHardClose(), { seed: 901, fillColor: "#f3d8d4", hoverFill: "#e8bfb8" });
+                this.quitCancelBtn = new SketchButton("Stay", () => { this.quitOverlayVisible = false; }, { seed: 902 });
+
+                this.menuButtons = [
+                    new SketchButton("PLAY", () => this.stateMachine.transition(GameStates.CHAR_SELECT), { seed: 101, fillColor: "#f7eedb", hoverFill: "#e8d7b7" }),
+                    new SketchButton("SHOP", () => this.stateMachine.transition(GameStates.SHOP), { seed: 202 }),
+                    new SketchButton("QUIT", () => this.handleQuitRequest(), { seed: 303 })
+                ];
+
+                this.selectConfirmBtn = new SketchButton("START", () => {
+                    const c = CHARACTERS[this.selectedCharIndex];
+                    if (c && this.saveManager.isUnlocked(c.id)) this.stateMachine.transition(GameStates.PLAYING);
+                }, { seed: 501, fillColor: "#dcead9", hoverFill: "#c4dec0" });
+                this.selectBackBtn = new SketchButton("BACK", () => this.stateMachine.transition(GameStates.MENU), { seed: 502 });
+
+                this.shopTabCharsBtn = new SketchButton("CHARACTERS", () => { this.shopTab = "characters"; this.shopScrollY = 0; }, { seed: 701 });
+                this.shopTabUpgBtn = new SketchButton("UPGRADES", () => { this.shopTab = "upgrades"; this.shopScrollY = 0; }, { seed: 702 });
+                this.shopTabStatsBtn = new SketchButton("BEST RUN", () => { this.shopTab = "stats"; this.shopScrollY = 0; }, { seed: 703 });
+                this.shopBackBtn = new SketchButton("BACK", () => this.stateMachine.transition(GameStates.MENU), { seed: 704 });
+
+                this.goPlayAgainBtn = new SketchButton("PLAY AGAIN", () => this.stateMachine.transition(GameStates.CHAR_SELECT), { seed: 801, fillColor: "#dcead9", hoverFill: "#c4dec0" });
+                this.goMenuBtn = new SketchButton("MAIN MENU", () => this.stateMachine.transition(GameStates.MENU), { seed: 802 });
+                this.backBtn = new SketchButton("MENU", () => this.stateMachine.transition(GameStates.MENU), { seed: 404 });
+
+                this.lastTime = 0; this.elapsed = 0; this.rafId = null; this.isHidden = false;
+                this.stateMachine.onChange = (next) => this.onStateChanged(next);
+                this.bindEvents(); this.resize(); this.lockOrientation();
+            }
+
+            lockOrientation() {
+                try { if (screen.orientation && typeof screen.orientation.lock === "function") screen.orientation.lock("landscape").catch(() => {}); } catch (_) {}
+            }
+
+            onStateChanged(nextState) {
+                this.quitOverlayVisible = false; this.joystick.reset(); this.shopFeedbackTimer = 0;
+                if (nextState === GameStates.CHAR_SELECT) {
+                    const current = CHARACTERS[this.selectedCharIndex];
+                    if (!current || !this.saveManager.isUnlocked(current.id)) this.selectedCharIndex = 0;
+                }
+                if (nextState === GameStates.PLAYING && this.stateMachine.previous !== GameStates.LEVEL_UP) {
+                    this.startNewRun();
+                    if (!this.saveManager.data.tutorialSeen) this.tutorialVisible = true;
+                }
+            }
+
+            onEnemyKilled(enemy) {
+                this.runKills += 1;
+                const goldGainMult = 1 + this.saveManager.getUpgradeLevel("goldGain") * 0.12;
+                this.runGold += Math.max(1, Math.round((enemy.def.tier * 2) * goldGainMult));
+                this.particles.burst(enemy.x, enemy.y, "#4a2525", 6);
+                this.xpPool.spawn(enemy.x, enemy.y, enemy.xpValue);
+            }
+
+            handleGameOver() {
+                if (this.stateMachine.current === GameStates.GAME_OVER) return;
+                const goldGainMult = 1 + this.saveManager.getUpgradeLevel("goldGain") * 0.12;
+                const bonus = Math.round((this.player.stats.level * 8 + Math.floor(this.runTime * 0.5)) * goldGainMult);
+                const totalGold = this.runGold + bonus;
+                this.lastRunSummary = { charName: this.player.characterDef.name, level: this.player.stats.level, kills: this.runKills, gold: totalGold, bonus, time: this.runTime };
+                this.saveManager.recordRunEnd(this.player.stats.level, this.runKills, totalGold, this.runTime);
+                this.stateMachine.transition(GameStates.GAME_OVER);
+            }
+
+            startNewRun() {
+                const charDef = CHARACTERS[this.selectedCharIndex] || CHARACTERS[0];
+                this.player.reset(0, 0, charDef, this.saveManager.data.upgrades);
+                this.camera.snapTo(this.player.x, this.player.y);
+                this.projectilePool.clear(); this.enemyPool.clear(); this.xpPool.clear();
+                this.dmgNumbers.clear(); this.particles.clear();
+                this.spawnTimer = 0.35; this.runTime = 0; this.difficultyMult = 1.0;
+                this.runKills = 0; this.runGold = 0; this.levelUpQueue = 0; this.levelUpCards = [];
+            }
+
+            openNextLevelUp() {
+                if (this.levelUpQueue <= 0) return;
+                this.levelUpQueue -= 1;
+                this.levelUpCards = this.generateLevelUpCards();
+                this.hoveredCardIndex = -1; this.layoutUI();
+                this.stateMachine.transition(GameStates.LEVEL_UP);
+            }
+
+            makeStatUpgradeCard() {
+                const lv = this.player.stats.level;
+                const pool = [
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${15 + lv * 3} Max HP`, abbr: "HP", desc: "Boosts maximum & current HP.", apply: () => { const v = 15 + lv * 3; this.player.stats.maxHp += v; this.player.stats.hp += v; } },
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${12 + lv * 2} Max Mana`, abbr: "MP", desc: "Boosts max & current Mana.", apply: () => { const v = 12 + lv * 2; this.player.stats.maxMana += v; this.player.stats.mana += v; } },
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+8% Move Speed`, abbr: "SP", desc: "Move faster across the map.", apply: () => { this.player.stats.moveSpeed = Math.round(this.player.stats.moveSpeed * 1.08); } },
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+4% Dmg Reduction`, abbr: "DR", desc: "Take less incoming damage.", apply: () => { this.player.stats.damageReduction = Math.min(0.75, this.player.stats.damageReduction + 0.04); } },
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+3% Lifesteal`, abbr: "LS", desc: "Heal more on every hit.", apply: () => { this.player.stats.lifesteal = Math.min(0.5, this.player.stats.lifesteal + 0.03); } },
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${5 + lv} Attack Dmg`, abbr: "AD", desc: "Increases weapon damage.", apply: () => { this.player.stats.attackDamage += 5 + lv; } },
+                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${8 + lv * 2} Ability Dmg`, abbr: "AP", desc: "Scales ability damage & heal.", apply: () => { this.player.stats.abilityDamage += 8 + lv * 2; } }
+                ];
+                return pool[Math.floor(Math.random() * pool.length)];
+            }
+
+            generateLevelUpCards() {
+                const cardA = this.makeStatUpgradeCard();
+                const unownedSkills = SKILL_POOL.filter(s => !this.player.hasSkill(s.id));
+                const cardB = unownedSkills.length > 0
+                    ? (() => { const sk = unownedSkills[Math.floor(Math.random() * unownedSkills.length)]; return { typeLabel: "NEW SKILL", color: "#3d5e39", fill: "#e7f0e6", name: sk.name, abbr: sk.abbr, desc: sk.desc, apply: () => { this.player.skills.add(sk.id); } }; })()
+                    : this.makeStatUpgradeCard();
+                const ab = this.player.ability;
+                const upgList = (ABILITY_UPGRADES[ab.id] || []).filter(u => ab.getStacks(u.id) < u.maxStacks);
+                const cardC = upgList.length > 0
+                    ? (() => { const upg = upgList[Math.floor(Math.random() * upgList.length)]; return { typeLabel: "ABILITY UPGRADE", color: "#6e4b30", fill: "#f0e8df", name: upg.name, abbr: upg.abbr, desc: upg.desc, apply: () => { ab.addUpgrade(upg.id); } }; })()
+                    : this.makeStatUpgradeCard();
+                const cards = [cardA, cardB, cardC];
+                for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = cards[i]; cards[i] = cards[j]; cards[j] = t; }
+                return cards;
+            }
+
+            pickLevelUpCard(index) {
+                const card = this.levelUpCards[index]; if (!card) return;
+                card.apply();
+                if (this.levelUpQueue > 0) this.openNextLevelUp();
+                else this.stateMachine.transition(GameStates.PLAYING);
+            }
+
+            handleQuitRequest() { try { window.close(); } catch (_) {} this.quitOverlayVisible = true; }
+            attemptHardClose() {
+                try {
+                    if (window.navigator && window.navigator.app && typeof window.navigator.app.exitApp === "function") window.navigator.app.exitApp();
+                    window.close();
+                } catch (_) {}
+                this.quitOverlayVisible = false;
+            }
+            showShopFeedback(msg) { this.shopFeedbackText = msg; this.shopFeedbackTimer = 1.6; }
+
+            readSafeInsets() {
+                if (!this.safeProbe) return;
+                const cs = getComputedStyle(this.safeProbe);
+                this.safeInsets.top = parseFloat(cs.top) || 0; this.safeInsets.right = parseFloat(cs.right) || 0;
+                this.safeInsets.bottom = parseFloat(cs.bottom) || 0; this.safeInsets.left = parseFloat(cs.left) || 0;
+            }
+
+            resize() {
+                this.readSafeInsets();
+                this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+                this.width = window.innerWidth; this.height = window.innerHeight;
+                this.canvas.width = Math.floor(this.width * this.dpr);
+                this.canvas.height = Math.floor(this.height * this.dpr);
+                this.canvas.style.width = `${this.width}px`; this.canvas.style.height = `${this.height}px`;
+                this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+                this.layoutUI();
+            }
+
+            layoutUI() {
+                const w = this.width, h = this.height, minDim = Math.min(w, h);
+                const btnW = Math.max(170, Math.min(250, w * 0.27)), btnH = Math.max(42, Math.min(54, h * 0.105));
+                const gap = Math.max(12, minDim * 0.03), totalH = this.menuButtons.length * btnH + (this.menuButtons.length - 1) * gap;
+                const startY = Math.max(h * 0.36, (h - totalH) * 0.54), startX = (w - btnW) * 0.5;
+                this.menuButtons.forEach((btn, i) => btn.setBounds(startX, startY + i * (btnH + gap), btnW, btnH));
+
+                const qBtnW = Math.max(110, Math.min(150, w * 0.16)), qBtnH = Math.max(40, Math.min(48, h * 0.095));
+                this.quitConfirmBtn.setBounds(w * 0.5 - qBtnW - 10, h * 0.55, qBtnW, qBtnH);
+                this.quitCancelBtn.setBounds(w * 0.5 + 10, h * 0.55, qBtnW, qBtnH);
+
+                // Quick Guide Modal: strictly content-computed height
+                const tutBtnH = 40;
+                const tutH = 58 + 5 * 26 + 28 + tutBtnH + 20;
+                const tutY = (h - Math.min(h - 24, tutH)) * 0.5;
+                const actualTutH = Math.min(h - 24, tutH);
+                this.tutorialBtn.setBounds(w * 0.5 - 70, tutY + actualTutH - tutBtnH - 18, 140, tutBtnH);
+
+                // Character Select Grid (leave safe horizontal margins)
+                const padX = Math.max(24, Math.max(this.safeInsets.left, this.safeInsets.right) + 18);
+                const gridW = Math.min(w - padX * 2, 860);
+                const cardGap = Math.max(10, Math.min(16, w * 0.016));
+                const cardW = (gridW - cardGap * 2) / 3;
+                const topArea = Math.max(62, h * 0.145);
+                const botArea = Math.max(68, h * 0.175);
+                const cardH = Math.max(88, Math.min(130, (h - topArea - botArea - cardGap) / 2));
+                const gx = (w - gridW) * 0.5;
+                this.charCardRects = CHARACTERS.map((_, i) => ({ x: gx + (i % 3) * (cardW + cardGap), y: topArea + Math.floor(i / 3) * (cardH + cardGap), w: cardW, h: cardH }));
+
+                // Shop Header + Tabs (cleanly spaced, Back button bottom-left with reserved bottom band)
+                const tabGap = 16;
+                const tabW = Math.max(114, Math.min(164, (gridW - tabGap * 2) / 3)), tabH = 38;
+                const tabY = Math.max(54, this.safeInsets.top + 48);
+                const tabStartX = (w - (tabW * 3 + tabGap * 2)) * 0.5;
+                this.shopTabCharsBtn.setBounds(tabStartX, tabY, tabW, tabH);
+                this.shopTabUpgBtn.setBounds(tabStartX + tabW + tabGap, tabY, tabW, tabH);
+                this.shopTabStatsBtn.setBounds(tabStartX + (tabW + tabGap) * 2, tabY, tabW, tabH);
+
+                const backBtnH = 38;
+                const backBtnY = h - Math.max(12, this.safeInsets.bottom + 10) - backBtnH;
+                this.shopBackBtn.setBounds(Math.max(18, this.safeInsets.left + 16), backBtnY, 96, backBtnH);
+
+                const shopTop = tabY + tabH + 14;
+                const shopBottom = backBtnY - 12;
+                this.shopContentTop = shopTop;
+                this.shopContentBottom = shopBottom;
+                const availShopH = Math.max(140, shopBottom - shopTop);
+
+                const scGap = Math.max(8, Math.min(12, cardGap));
+                const scH = Math.max(70, Math.min(112, (availShopH - scGap) / 2));
+                this.shopCardRects = CHARACTERS.map((_, i) => ({ x: gx + (i % 3) * (cardW + cardGap), y: shopTop + Math.floor(i / 3) * (scH + scGap), w: cardW, h: scH }));
+
+                const uGap = 10, uW = (gridW - uGap) / 2, uH = Math.max(44, Math.min(54, (availShopH - uGap * 2) / 3));
+                this.shopUpgradeRects = PERM_UPGRADES.map((_, i) => ({ x: gx + (i % 2) * (uW + uGap), y: shopTop + Math.floor(i / 2) * (uH + uGap), w: uW, h: uH }));
+
+                // Level Up Cards
+                const luW = Math.min(w - padX * 2, 780), luGap = Math.max(12, Math.min(20, w * 0.02));
+                const luCardW = (luW - luGap * 2) / 3, luCardH = Math.max(170, Math.min(265, h * 0.55));
+                this.levelUpCardRects = [0, 1, 2].map(i => ({ x: (w - luW) * 0.5 + i * (luCardW + luGap), y: (h - luCardH) * 0.56, w: luCardW, h: luCardH }));
+
+                // Character Select Bottom Buttons
+                const sBtnW = Math.max(120, Math.min(170, w * 0.18)), sBtnH = Math.max(40, Math.min(48, h * 0.095));
+                const sY = h - Math.max(16, this.safeInsets.bottom + 12) - sBtnH;
+                this.selectBackBtn.setBounds(w * 0.5 - sBtnW - 14, sY, sBtnW, sBtnH);
+                this.selectConfirmBtn.setBounds(w * 0.5 + 14, sY, sBtnW, sBtnH);
+
+                // Game Over Modal: strictly content-computed height with >= 22px gap above buttons
+                const goBtnW = Math.max(135, Math.min(176, w * 0.2)), goBtnH = 44;
+                const goH = Math.min(h - 24, 326);
+                const goY = (h - goH) * 0.5;
+                this.goPlayAgainBtn.setBounds(w * 0.5 - goBtnW - 12, goY + goH - goBtnH - 18, goBtnW, goBtnH);
+                this.goMenuBtn.setBounds(w * 0.5 + 12, goY + goH - goBtnH - 18, goBtnW, goBtnH);
+
+                // In-Game Top-Right MENU button
+                const bW = Math.max(80, Math.min(104, w * 0.11)), bH = Math.max(34, Math.min(42, h * 0.075));
+                this.backBtn.setBounds(w - bW - Math.max(16, this.safeInsets.right + 12), Math.max(14, this.safeInsets.top + 12), bW, bH);
+
+                this.joystick.layout(w, h, this.safeInsets);
+                const abR = Math.max(32, Math.min(44, minDim * 0.09));
+                this.abilityBtnRect = { cx: w - Math.max(24, this.safeInsets.right + 20) - abR, cy: h - Math.max(24, this.safeInsets.bottom + 20) - abR, r: abR };
+            }
+
+            getCanvasPoint(e) { const r = this.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+            getActiveButtons() {
+                if (this.tutorialVisible) return [this.tutorialBtn];
+                const s = this.stateMachine.current;
+                if (s === GameStates.MENU) return this.quitOverlayVisible ? [this.quitConfirmBtn, this.quitCancelBtn] : this.menuButtons;
+                if (s === GameStates.CHAR_SELECT) return [this.selectBackBtn, this.selectConfirmBtn];
+                if (s === GameStates.SHOP) return [this.shopBackBtn, this.shopTabCharsBtn, this.shopTabUpgBtn, this.shopTabStatsBtn];
+                if (s === GameStates.GAME_OVER) return [this.goPlayAgainBtn, this.goMenuBtn];
+                if (s === GameStates.LEVEL_UP) return [];
+                return [this.backBtn];
+            }
+
+            bindEvents() {
+                window.addEventListener("resize", () => this.resize());
+                window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 120));
+                window.addEventListener("contextmenu", (e) => e.preventDefault());
+                window.addEventListener("keydown", (e) => {
+                    if (e.key === "F3") { e.preventDefault(); this.showDebug = !this.showDebug; }
+                });
+                document.addEventListener("visibilitychange", () => {
+                    this.isHidden = document.hidden;
+                    if (!this.isHidden) this.lastTime = performance.now();
+                });
+                this.canvas.addEventListener("touchstart", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+                this.canvas.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+                this.canvas.addEventListener("wheel", (e) => {
+                    if (this.stateMachine.current === GameStates.SHOP && this.shopTab === "upgrades") {
+                        this.shopScrollY = Math.max(0, Math.min(120, this.shopScrollY + e.deltaY * 0.5));
+                    }
+                }, { passive: true });
+
+                this.canvas.addEventListener("pointerdown", (e) => {
+                    const pt = this.getCanvasPoint(e);
+                    try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+                    if (this.tutorialVisible) {
+                        if (this.tutorialBtn.contains(pt.x, pt.y)) { this.tutorialBtn.pressed = true; }
+                        else { this.tutorialVisible = false; this.saveManager.markTutorialSeen(); }
+                        return;
+                    }
+
+                    if (this.stateMachine.current === GameStates.LEVEL_UP) {
+                        for (let i = 0; i < this.levelUpCardRects.length; i++) {
+                            const r = this.levelUpCardRects[i];
+                            if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) { this.pickLevelUpCard(i); return; }
+                        }
+                        return;
+                    }
+
+                    const buttons = this.getActiveButtons();
+                    for (const btn of buttons) { if (btn.contains(pt.x, pt.y)) { btn.pressed = true; btn.hovered = true; return; } }
+
+                    if (this.stateMachine.current === GameStates.SHOP) {
+                        if (pt.y < this.shopContentTop || pt.y > this.shopContentBottom) return;
+                        if (this.shopTab === "characters") {
+                            for (let i = 0; i < this.shopCardRects.length; i++) {
+                                const r = this.shopCardRects[i], c = CHARACTERS[i];
+                                if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+                                    if (!this.saveManager.isUnlocked(c.id)) {
+                                        if (this.saveManager.buyCharacter(c)) this.showShopFeedback(`Unlocked ${c.name}!`);
+                                        else this.showShopFeedback("Not enough Gold!");
+                                    }
+                                    return;
+                                }
+                            }
+                        } else if (this.shopTab === "upgrades") {
+                            for (let i = 0; i < this.shopUpgradeRects.length; i++) {
+                                const r = this.shopUpgradeRects[i], u = PERM_UPGRADES[i], ry = r.y - this.shopScrollY;
+                                if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= ry && pt.y <= ry + r.h) {
+                                    if (this.saveManager.getUpgradeLevel(u.id) >= u.maxLevel) this.showShopFeedback(`${u.name} is MAXED!`);
+                                    else if (this.saveManager.buyUpgrade(u)) this.showShopFeedback(`Upgraded ${u.name}!`);
+                                    else this.showShopFeedback("Not enough Gold!");
+                                    return;
+                                }
+                            }
+                            this.shopScrollDragging = true; this.shopLastDragY = pt.y;
+                        }
+                        return;
+                    }
+
+                    if (this.stateMachine.current === GameStates.CHAR_SELECT) {
+                        for (let i = 0; i < this.charCardRects.length; i++) {
+                            const r = this.charCardRects[i];
+                            if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
+                                if (this.saveManager.isUnlocked(CHARACTERS[i].id)) this.selectedCharIndex = i;
+                                return;
+                            }
+                        }
+                    }
+
+                    if (this.stateMachine.current === GameStates.PLAYING) {
+                        const ab = this.abilityBtnRect;
+                        if (Math.hypot(pt.x - ab.cx, pt.y - ab.cy) <= ab.r * 1.25) { this.player.ability.activate(this.player, this); return; }
+                        this.joystick.handlePointerDown(e, pt.x, pt.y);
+                    }
+                });
+
+                this.canvas.addEventListener("pointermove", (e) => {
+                    const pt = this.getCanvasPoint(e);
+                    if (this.shopScrollDragging && this.stateMachine.current === GameStates.SHOP) {
+                        const dy = pt.y - this.shopLastDragY; this.shopLastDragY = pt.y;
+                        this.shopScrollY = Math.max(0, Math.min(120, this.shopScrollY - dy));
+                    }
+                    if (this.stateMachine.current === GameStates.LEVEL_UP) {
+                        this.hoveredCardIndex = -1;
+                        for (let i = 0; i < this.levelUpCardRects.length; i++) {
+                            const r = this.levelUpCardRects[i];
+                            if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) { this.hoveredCardIndex = i; break; }
+                        }
+                        return;
+                    }
+                    const buttons = this.getActiveButtons();
+                    for (const btn of buttons) btn.hovered = btn.contains(pt.x, pt.y);
+                    if (this.stateMachine.current === GameStates.PLAYING) this.joystick.handlePointerMove(e, pt.x, pt.y);
+                });
+
+                const endPointer = (e) => {
+                    this.shopScrollDragging = false;
+                    const pt = this.getCanvasPoint(e);
+                    const buttons = this.getActiveButtons();
+                    for (const btn of buttons) {
+                        if (btn.pressed) {
+                            const clicked = btn.contains(pt.x, pt.y);
+                            btn.pressed = false;
+                            if (clicked && typeof btn.onClick === "function") btn.onClick();
+                        }
+                    }
+                    this.joystick.handlePointerUp(e);
+                    try { this.canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+                };
+                this.canvas.addEventListener("pointerup", endPointer);
+                this.canvas.addEventListener("pointercancel", endPointer);
+            }
+
+            start() {
+                this.lastTime = performance.now();
+                const loop = (now) => {
+                    const rawDt = (now - this.lastTime) / 1000;
+                    this.lastTime = now;
+                    const dt = this.isHidden ? 0 : Math.min(0.1, Math.max(0, rawDt));
+
+                    this.fpsAccum += rawDt; this.fpsFrames++;
+                    if (this.fpsAccum >= 0.5) { this.fps = Math.round(this.fpsFrames / this.fpsAccum); this.fpsAccum = 0; this.fpsFrames = 0; }
+
+                    this.elapsed += dt;
+                    if (!this.isHidden) { this.update(dt); this.render(this.ctx); }
+                    this.rafId = requestAnimationFrame(loop);
+                };
+                this.rafId = requestAnimationFrame(loop);
+            }
+
+            findNearestEnemy(maxRange = Infinity, exclude = null) {
+                let nearest = null, bestDistSq = maxRange * maxRange;
+                const items = this.enemyPool.items;
+                for (let i = 0; i < items.length; i++) {
+                    const e = items[i]; if (!e.active || e === exclude) continue;
+                    const dx = e.x - this.player.x, dy = e.y - this.player.y, dSq = dx * dx + dy * dy;
+                    if (dSq < bestDistSq) { bestDistSq = dSq; nearest = e; }
+                }
+                return nearest;
+            }
+
+            pickEnemyType(level) {
+                const eligible = ENEMY_LIST.filter(def => def.minLevel <= level);
+                if (eligible.length === 0) return ENEMY_TYPES.blueSlime;
+                let totalWeight = 0;
+                for (let i = 0; i < eligible.length; i++) totalWeight += 1 + Math.max(0, (eligible[i].tier - 1) * (level * 0.08));
+                let r = Math.random() * totalWeight;
+                for (let i = 0; i < eligible.length; i++) { r -= 1 + Math.max(0, (eligible[i].tier - 1) * (level * 0.08)); if (r <= 0) return eligible[i]; }
+                return eligible[eligible.length - 1];
+            }
+
+            spawnEnemyOffscreen() {
+                const level = this.player.stats.level, activeCap = Math.min(72, 16 + level * 5);
+                if (this.enemyPool.countActive() >= activeCap) { this.difficultyMult += 0.04; return; }
+                const def = this.pickEnemyType(level), angle = Math.random() * Math.PI * 2;
+                const spawnRadius = Math.hypot(this.width, this.height) * 0.55 + 64;
+                this.enemyPool.spawn(this.camera.x + Math.cos(angle) * spawnRadius, this.camera.y + Math.sin(angle) * spawnRadius, def, this.difficultyMult);
+            }
+
+            updatePlaying(dt) {
+                this.runTime += dt;
+                const level = this.player.stats.level;
+                this.difficultyMult = Math.max(this.difficultyMult, 1 + (level - 1) * 0.08 + this.runTime * 0.0025);
+
+                this.player.update(dt, this.joystick.vector);
+                this.player.ability.update(dt, this.player, this);
+                this.camera.follow(this.player.x, this.player.y, dt);
+                this.dmgNumbers.update(dt);
+                this.particles.update(dt);
+
+                const halfW = this.width * 0.5, halfH = this.height * 0.5;
+                const camLeft = this.camera.x - halfW, camTop = this.camera.y - halfH;
+                const camRight = this.camera.x + halfW, camBottom = this.camera.y + halfH;
+
+                const spawnRate = Math.min(3.5, 0.95 + (level - 1) * 0.22);
+                this.spawnTimer -= dt;
+                if (this.spawnTimer <= 0) { this.spawnTimer = 1 / spawnRate; this.spawnEnemyOffscreen(); }
+
+                if (this.player.hasSkill("orbitingShield")) {
+                    const sx = this.player.x + Math.cos(this.player.shieldAngle) * 54, sy = this.player.y + Math.sin(this.player.shieldAngle) * 54;
+                    const enemies = this.enemyPool.items;
+                    for (let i = 0; i < enemies.length; i++) {
+                        const e = enemies[i]; if (!e.active) continue;
+                        const lastHit = this.player.shieldHitCooldowns.get(e) || 0;
+                        if (this.runTime - lastHit < 0.4) continue;
+                        const dx = e.x - sx, dy = e.y - sy, maxD = e.radius + 14;
+                        if (dx * dx + dy * dy <= maxD * maxD) {
+                            this.player.shieldHitCooldowns.set(e, this.runTime);
+                            const dmg = Math.max(12, this.player.stats.attackDamage * 0.85);
+                            this.dmgNumbers.spawn(e.x, e.y, dmg, "#234966");
+                            if (e.takeDamage(dmg)) this.onEnemyKilled(e);
+                        }
+                    }
+                }
+
+                if (this.player.fireCooldown <= 0) {
+                    const isMelee = this.player.characterDef.role === "Melee";
+                    const target = this.findNearestEnemy(isMelee ? 200 : Infinity);
+                    if (target) {
+                        this.player.fireCooldown = 1 / (this.player.fireRate * this.player.attackSpeedMultiplier);
+                        const baseAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+                        this.player.facingAngle = baseAngle;
+                        const shots = this.player.hasSkill("multishot") ? 2 : 1;
+                        const pierce = this.player.hasSkill("piercing") ? 2 : 0;
+                        const berserkMult = (this.player.hasSkill("berserk") && this.player.stats.hp < this.player.stats.maxHp * 0.35) ? 1.45 : 1.0;
+
+                        for (let s = 0; s < shots; s++) {
+                            const angle = baseAngle + (shots === 1 ? 0 : (s === 0 ? -0.14 : 0.14));
+                            const isCrit = this.player.hasSkill("criticalStrike") && Math.random() < 0.2;
+                            const dmg = this.player.stats.attackDamage * berserkMult * (isCrit ? 2.0 : 1.0);
+                            if (isMelee) {
+                                this.projectilePool.spawn(this.player.x + Math.cos(angle) * (this.player.radius + 10), this.player.y + Math.sin(angle) * (this.player.radius + 10), Math.cos(angle) * 380, Math.sin(angle) * 380, dmg, false, { style: "slash", maxLife: 0.28, radius: 16, color: isCrit ? "#c94a3d" : this.player.characterDef.accent, pierceLeft: pierce });
+                            } else {
+                                const cid = this.player.characterDef.id, style = cid === "archer" ? "arrow" : (cid === "alchemist" ? "vial" : "default");
+                                this.projectilePool.spawn(this.player.x + Math.cos(angle) * (this.player.radius + 6), this.player.y + Math.sin(angle) * (this.player.radius + 6), Math.cos(angle) * 520, Math.sin(angle) * 520, dmg, false, { style, color: isCrit ? "#c94a3d" : this.player.characterDef.accent, pierceLeft: pierce });
+                            }
+                        }
+                    }
+                }
+
+                const enemies = this.enemyPool.items;
+                for (let i = 0; i < enemies.length; i++) {
+                    const e = enemies[i]; if (!e.active) continue;
+                    e.update(dt, this.player, this.projectilePool, (dead) => this.onEnemyKilled(dead));
+                    if (!e.active) continue;
+                    const dx = e.x - this.player.x, dy = e.y - this.player.y, minDist = e.radius + this.player.radius;
+                    if (dx * dx + dy * dy < minDist * minDist && e.attackCooldown <= 0) {
+                        this.player.takeDamage(e.contactDamage, e, this);
+                        if (e.def.lifesteal) e.hp = Math.min(e.maxHp, e.hp + e.contactDamage * e.def.lifesteal);
+                        e.attackCooldown = e.attackInterval;
+                    }
+                }
+
+                const projectiles = this.projectilePool.items;
+                for (let i = 0; i < projectiles.length; i++) {
+                    const p = projectiles[i]; if (!p.active) continue;
+                    if (!p.isEnemy && this.player.hasSkill("homing")) {
+                        const t = this.findNearestEnemy(280);
+                        if (t) {
+                            const spd = Math.hypot(p.vx, p.vy) || 400, desired = Math.atan2(t.y - p.y, t.x - p.x);
+                            p.vx += (Math.cos(desired) * spd - p.vx) * Math.min(1, dt * 4.5);
+                            p.vy += (Math.sin(desired) * spd - p.vy) * Math.min(1, dt * 4.5);
+                        }
+                    }
+                    p.update(dt, camLeft, camTop, camRight, camBottom);
+                    if (!p.active) continue;
+
+                    if (p.isEnemy) {
+                        const dx = p.x - this.player.x, dy = p.y - this.player.y, hitDist = p.radius + this.player.radius;
+                        if (dx * dx + dy * dy <= hitDist * hitDist) {
+                            this.player.takeDamage(p.damage, null, this);
+                            if (p.appliesSlow) this.player.applySlow(0.9);
+                            p.active = false;
+                        }
+                    } else {
+                        for (let j = 0; j < enemies.length; j++) {
+                            const e = enemies[j]; if (!e.active) continue;
+                            const dx = p.x - e.x, dy = p.y - e.y, hitDist = p.radius + e.radius;
+                            if (dx * dx + dy * dy <= hitDist * hitDist) {
+                                const died = e.takeDamage(p.damage);
+                                this.dmgNumbers.spawn(e.x, e.y, p.damage, p.color);
+                                this.particles.burst(p.x, p.y, p.color, 3);
+                                this.player.stats.applyLifesteal(p.damage, this.player.hasSkill("vampiricStrike") ? 0.04 : 0);
+                                if (this.player.hasSkill("toxicCoating")) e.poisonTimer = 3.0;
+                                if (this.player.hasSkill("frostTouch")) e.slowTimer = 1.6;
+                                if (this.player.hasSkill("knockback")) { const len = Math.hypot(p.vx, p.vy) || 1; e.x += (p.vx / len) * 18; e.y += (p.vy / len) * 18; }
+                                if (this.player.hasSkill("explosive")) {
+                                    for (let k = 0; k < enemies.length; k++) {
+                                        const o = enemies[k]; if (!o.active || o === e) continue;
+                                        if (Math.hypot(o.x - e.x, o.y - e.y) < 62) { if (o.takeDamage(p.damage * 0.45)) this.onEnemyKilled(o); }
+                                    }
+                                }
+                                if (this.player.hasSkill("chainLightning")) {
+                                    let chained = 0;
+                                    for (let k = 0; k < enemies.length && chained < 2; k++) {
+                                        const o = enemies[k]; if (!o.active || o === e) continue;
+                                        if (Math.hypot(o.x - e.x, o.y - e.y) < 130) { chained++; if (o.takeDamage(p.damage * 0.5)) this.onEnemyKilled(o); }
+                                    }
+                                }
+                                if (died) this.onEnemyKilled(e);
+                                if (this.player.hasSkill("ricochet") && !p.bounced) {
+                                    const nextTarget = this.findNearestEnemy(240, e);
+                                    if (nextTarget) {
+                                        p.bounced = true;
+                                        const spd = Math.hypot(p.vx, p.vy) || 460, a = Math.atan2(nextTarget.y - p.y, nextTarget.x - p.x);
+                                        p.vx = Math.cos(a) * spd; p.vy = Math.sin(a) * spd; break;
+                                    }
+                                }
+                                if (p.pierceLeft > 0) { p.pierceLeft -= 1; break; }
+                                p.active = false; break;
+                            }
+                        }
+                    }
+                }
+
+                const orbs = this.xpPool.items;
+                for (let i = 0; i < orbs.length; i++) {
+                    const o = orbs[i];
+                    if (o.active) o.update(dt, this.player, (val) => this.player.stats.addXp(val, this.player.onLevelUp));
+                }
+            }
+
+            update(dt) {
+                if (this.shopFeedbackTimer > 0) this.shopFeedbackTimer = Math.max(0, this.shopFeedbackTimer - dt);
+                const state = this.stateMachine.current;
+                if (state === GameStates.MENU) this.menuBg.update(dt, this.width, this.height);
+                else if (state === GameStates.PLAYING && !this.tutorialVisible) this.updatePlaying(dt);
+            }
+
+            render(ctx) {
+                const boilSeed = Math.floor(this.elapsed * 5) % 3;
+                const state = this.stateMachine.current;
+
+                if (state === GameStates.MENU) { SketchDrawer.drawPaperBackground(ctx, this.width, this.height); this.renderMenu(ctx, boilSeed); }
+                else if (state === GameStates.CHAR_SELECT) { SketchDrawer.drawPaperBackground(ctx, this.width, this.height); this.renderCharSelect(ctx, boilSeed); }
+                else if (state === GameStates.SHOP) { SketchDrawer.drawPaperBackground(ctx, this.width, this.height); this.renderShop(ctx, boilSeed); }
+                else if (state === GameStates.PLAYING || state === GameStates.LEVEL_UP) {
+                    this.renderPlaying(ctx, boilSeed);
+                    if (state === GameStates.LEVEL_UP) this.renderLevelUpOverlay(ctx, boilSeed);
+                    if (this.tutorialVisible) this.renderTutorialOverlay(ctx, boilSeed);
+                } else if (state === GameStates.GAME_OVER) {
+                    this.renderPlaying(ctx, boilSeed);
+                    this.renderGameOver(ctx, boilSeed);
+                }
+
+                if (this.showDebug) this.renderDebugOverlay(ctx);
+                if (this.height > this.width) this.renderRotatePrompt(ctx, boilSeed);
+            }
+
+            renderTutorialOverlay(ctx, boilSeed) {
+                ctx.save();
+                ctx.fillStyle = "rgba(35,32,28,0.52)"; ctx.fillRect(0, 0, this.width, this.height);
+                const mw = Math.min(this.width * 0.84, 500);
+                const tutBtnH = 40;
+                const mh = Math.min(this.height - 24, 58 + 5 * 26 + 28 + tutBtnH + 20);
+                const mx = (this.width - mw) * 0.5, my = (this.height - mh) * 0.5;
+                SketchDrawer.rect(ctx, mx, my, mw, mh, { seed: 980 + boilSeed, wobble: 1.4, strokeWidth: 2.4, fill: "#f8f3e9" });
+                SketchDrawer.text(ctx, "QUICK GUIDE", this.width * 0.5, my + 30, 21, "#23201c");
+                const lines = [
+                    "• Bottom-Left Joystick: Move hero",
+                    "• Auto-Aim: Fires at nearest enemy",
+                    "• Bottom-Right Button: Hero Ability",
+                    "• Level Up: Pick 1 of 3 upgrade cards",
+                    "• Shop: Spend Gold for permanent boosts"
+                ];
+                for (let i = 0; i < lines.length; i++) {
+                    SketchDrawer.text(ctx, lines[i], mx + 28, my + 66 + i * 26, Math.max(11, Math.min(13.5, mw * 0.027)), "#3d3732", "left", "middle", false);
+                }
+                this.tutorialBtn.render(ctx, boilSeed);
+                ctx.restore();
+            }
+
+            renderDebugOverlay(ctx) {
+                ctx.save();
+                ctx.fillStyle = "rgba(0,0,0,0.68)";
+                ctx.fillRect(10, this.height - 92, 260, 82);
+                ctx.font = "12px monospace"; ctx.fillStyle = "#8ff2a8"; ctx.textAlign = "left";
+                ctx.fillText(`FPS: ${this.fps}  (F3 to toggle)`, 18, this.height - 72);
+                ctx.fillText(`Enemies: ${this.enemyPool.countActive()} / ${this.enemyPool.items.length}`, 18, this.height - 54);
+                ctx.fillText(`Projectiles: ${this.projectilePool.countActive()} / ${this.projectilePool.items.length}`, 18, this.height - 36);
+                ctx.fillText(`LV ${this.player.stats.level} | AD ${this.player.stats.attackDamage} | AP ${this.player.stats.abilityDamage}`, 18, this.height - 18);
+                ctx.restore();
+            }
+
+            renderGoldBadge(ctx, x, y, amount, boilSeed) {
+                SketchDrawer.rect(ctx, x, y, 108, 30, { seed: 910 + boilSeed, wobble: 0.9, strokeWidth: 1.8, color: "#7a5812", fill: "#fbf2d6" });
+                SketchDrawer.drawCoin(ctx, x + 17, y + 15, 9, 912);
+                SketchDrawer.text(ctx, `${amount}`, x + 64, y + 16, 14, "#5e430b");
+            }
+
+            renderMenu(ctx, boilSeed) {
+                this.menuBg.render(ctx, this.width, this.height, boilSeed);
+                this.renderGoldBadge(ctx, this.width - Math.max(16, this.safeInsets.right + 12) - 108, Math.max(14, this.safeInsets.top + 12), this.saveManager.data.gold, boilSeed);
+                const titleSize = Math.max(30, Math.min(54, this.height * 0.105));
+                const titleY = Math.max(this.safeInsets.top + titleSize * 0.9, this.height * 0.19);
+                SketchDrawer.text(ctx, "SKETCH SURVIVOR", this.width * 0.5, titleY, titleSize, "#23201c");
+                const lineW = Math.min(this.width * 0.6, titleSize * 8.2);
+                SketchDrawer.line(ctx, this.width * 0.5 - lineW * 0.5, titleY + titleSize * 0.55, this.width * 0.5 + lineW * 0.5, titleY + titleSize * 0.55, 11 + boilSeed, 1.4, 2.4, "#23201c");
+                for (const btn of this.menuButtons) btn.render(ctx, boilSeed);
+
+                if (this.quitOverlayVisible) {
+                    ctx.save(); ctx.fillStyle = "rgba(35,32,28,0.38)"; ctx.fillRect(0, 0, this.width, this.height);
+                    const mw = Math.min(this.width * 0.8, 380), mh = Math.min(this.height * 0.45, 190);
+                    const mx = (this.width - mw) * 0.5, my = (this.height - mh) * 0.5;
+                    SketchDrawer.rect(ctx, mx, my, mw, mh, { seed: 880 + boilSeed, wobble: 1.4, strokeWidth: 2.4, fill: "#f8f3e9" });
+                    SketchDrawer.text(ctx, "Quit the game?", this.width * 0.5, my + mh * 0.33, Math.max(16, Math.min(22, mw * 0.055)));
+                    this.quitConfirmBtn.render(ctx, boilSeed); this.quitCancelBtn.render(ctx, boilSeed);
+                    ctx.restore();
+                }
+            }
+
+            renderCharCard(ctx, c, r, i, boilSeed, options = {}) {
+                const { unlocked = true, selected = false, isShop = false, canAfford = false } = options;
+                SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, {
+                    seed: (isShop ? 800 : 300) + i * 17 + boilSeed,
+                    wobble: selected ? 1.4 : 1.0,
+                    strokeWidth: selected ? 2.6 : 1.8,
+                    color: !unlocked && !isShop ? "rgba(35,32,28,0.42)" : (selected ? c.accent : (isShop && unlocked ? "#3d5e39" : "#23201c")),
+                    fill: !unlocked && !isShop ? "#e8e3d9" : (selected ? "#f7eedb" : (isShop && unlocked ? "#e7f0e6" : "#fffdf8"))
+                });
+
+                const colW = Math.min(58, Math.max(46, r.w * 0.26));
+                const pr = Math.min(15, colW * 0.30, r.h * 0.22);
+                const px = r.x + colW * 0.5 + 4;
+                const py = r.y + r.h * 0.5;
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(r.x + 3, r.y + 3, colW + 4, r.h - 6);
+                ctx.clip();
+                ctx.globalAlpha = unlocked || isShop ? 1 : 0.45;
+                drawCharacterSprite(ctx, c, px, py, pr, 0, unlocked && !isShop ? Math.sin(this.elapsed * 3 + i) * 1.1 : 0, 0, 100 + i);
+                ctx.restore();
+
+                SketchDrawer.line(ctx, r.x + colW + 8, r.y + 10, r.x + colW + 8, r.y + r.h - 10, 150 + i, 0.3, 1, "rgba(35,32,28,0.12)");
+
+                const tx = r.x + colW + 15;
+                const maxTextW = Math.max(40, r.w - colW - 26);
+
+                ctx.save();
+                ctx.globalAlpha = unlocked || isShop ? 1 : 0.58;
+                SketchDrawer.text(ctx, c.name, tx, r.y + r.h * 0.23, Math.max(11.5, Math.min(15, r.h * 0.155)), "#23201c", "left");
+                if (isShop) {
+                    SketchDrawer.text(ctx, c.abilityDef.name, tx, r.y + r.h * 0.48, Math.max(9.5, Math.min(11.5, r.h * 0.12)), c.accent, "left", "middle", false);
+                    if (unlocked) {
+                        SketchDrawer.text(ctx, "OWNED", tx, r.y + r.h * 0.76, 11.5, "#2d6b38", "left");
+                    } else {
+                        SketchDrawer.drawCoin(ctx, tx + 7, r.y + r.h * 0.76, 6.5, 250 + i);
+                        SketchDrawer.text(ctx, `${c.price} BUY`, tx + 19, r.y + r.h * 0.76, 11.5, canAfford ? "#7a5812" : "#9c2b23", "left");
+                    }
+                } else {
+                    SketchDrawer.text(ctx, c.role.toUpperCase(), tx, r.y + r.h * 0.43, Math.max(9, Math.min(10.5, r.h * 0.11)), c.accent, "left");
+                    SketchDrawer.wrapText(ctx, c.desc, tx, r.y + r.h * 0.65, maxTextW, 11.5, Math.max(8.5, Math.min(10, r.h * 0.10)), "#544c44", "left", false, 2);
+                }
+                ctx.restore();
+
+                if (!unlocked && !isShop) {
+                    SketchDrawer.drawLock(ctx, r.x + r.w - 18, r.y + 18, 12, 400 + i);
+                    SketchDrawer.text(ctx, "LOCKED", r.x + r.w - 22, r.y + 34, 8, "#7a2323", "center");
+                }
+            }
+
+            renderCharSelect(ctx, boilSeed) {
+                SketchDrawer.text(ctx, "CHOOSE YOUR HERO", this.width * 0.5, Math.max(30, this.height * 0.075), Math.max(20, Math.min(32, this.height * 0.068)));
+                for (let i = 0; i < CHARACTERS.length; i++) {
+                    const c = CHARACTERS[i], r = this.charCardRects[i], unlocked = this.saveManager.isUnlocked(c.id), selected = i === this.selectedCharIndex && unlocked;
+                    this.renderCharCard(ctx, c, r, i, boilSeed, { unlocked, selected, isShop: false });
+                }
+                this.selectBackBtn.render(ctx, boilSeed); this.selectConfirmBtn.render(ctx, boilSeed);
+            }
+
+            renderShop(ctx, boilSeed) {
+                SketchDrawer.text(ctx, "SKETCH SHOP", this.width * 0.5, Math.max(26, this.safeInsets.top + 26), Math.max(20, Math.min(28, this.height * 0.062)));
+                this.renderGoldBadge(ctx, this.width - Math.max(16, this.safeInsets.right + 12) - 108, Math.max(12, this.safeInsets.top + 10), this.saveManager.data.gold, boilSeed);
+                this.shopTabCharsBtn.fillColor = this.shopTab === "characters" ? "#f7eedb" : "#fffdf8";
+                this.shopTabUpgBtn.fillColor = this.shopTab === "upgrades" ? "#f7eedb" : "#fffdf8";
+                this.shopTabStatsBtn.fillColor = this.shopTab === "stats" ? "#f7eedb" : "#fffdf8";
+                this.shopTabCharsBtn.render(ctx, boilSeed); this.shopTabUpgBtn.render(ctx, boilSeed); this.shopTabStatsBtn.render(ctx, boilSeed);
+
+                if (this.shopTab === "characters") {
+                    for (let i = 0; i < CHARACTERS.length; i++) {
+                        const c = CHARACTERS[i], r = this.shopCardRects[i], unlocked = this.saveManager.isUnlocked(c.id), canAfford = this.saveManager.data.gold >= c.price;
+                        this.renderCharCard(ctx, c, r, i, boilSeed, { unlocked, selected: false, isShop: true, canAfford });
+                    }
+                } else if (this.shopTab === "upgrades") {
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(0, this.shopContentTop, this.width, Math.max(0, this.shopContentBottom - this.shopContentTop));
+                    ctx.clip();
+                    for (let i = 0; i < PERM_UPGRADES.length; i++) {
+                        const u = PERM_UPGRADES[i], r = this.shopUpgradeRects[i], ry = r.y - this.shopScrollY;
+                        if (ry + r.h < this.shopContentTop || ry > this.shopContentBottom) continue;
+                        const lv = this.saveManager.getUpgradeLevel(u.id), maxed = lv >= u.maxLevel, cost = this.saveManager.getUpgradeCost(u), canAfford = !maxed && this.saveManager.data.gold >= cost;
+                        SketchDrawer.rect(ctx, r.x, ry, r.w, r.h, { seed: 850 + i * 11 + boilSeed, wobble: 0.9, strokeWidth: 1.8, color: maxed ? "#3d5e39" : "#23201c", fill: maxed ? "#e7f0e6" : "#fffdf8" });
+                        SketchDrawer.circle(ctx, r.x + 26, ry + r.h * 0.5, 14, { seed: 860 + i, strokeWidth: 1.5, color: "#2e548a", fill: "#e6edf7" });
+                        SketchDrawer.text(ctx, u.abbr, r.x + 26, ry + r.h * 0.5, 10, "#2e548a");
+                        SketchDrawer.text(ctx, `${u.name} (${lv}/${u.maxLevel})`, r.x + 48, ry + r.h * 0.36, 12, "#23201c", "left");
+                        SketchDrawer.text(ctx, u.desc, r.x + 48, ry + r.h * 0.7, 9, "#544c44", "left", "middle", false);
+                        if (maxed) SketchDrawer.text(ctx, "MAX", r.x + r.w - 30, ry + r.h * 0.5, 12, "#2d6b38");
+                        else SketchDrawer.text(ctx, `${cost}G`, r.x + r.w - 34, ry + r.h * 0.5, 12, canAfford ? "#7a5812" : "#9c2b23");
+                    }
+                    ctx.restore();
+                } else {
+                    const br = this.saveManager.data.bestRun;
+                    const pw = Math.min(420, this.width * 0.75);
+                    const availH = Math.max(120, this.shopContentBottom - this.shopContentTop);
+                    const ph = Math.min(180, availH);
+                    const px = (this.width - pw) * 0.5;
+                    const py = this.shopContentTop + Math.max(10, (availH - ph) * 0.45);
+                    SketchDrawer.rect(ctx, px, py, pw, ph, { seed: 890 + boilSeed, wobble: 1.2, strokeWidth: 2.2, fill: "#fffdf8" });
+                    SketchDrawer.text(ctx, `Highest Level: ${br.highestLevel}`, this.width * 0.5, py + ph * 0.24, 16, "#23201c");
+                    SketchDrawer.text(ctx, `Most Kills: ${br.mostKills}`, this.width * 0.5, py + ph * 0.45, 16, "#23201c");
+                    SketchDrawer.text(ctx, `Best Gold Run: ${br.highestGold}`, this.width * 0.5, py + ph * 0.66, 16, "#7a5812");
+                    SketchDrawer.text(ctx, `Longest Time: ${Math.floor(br.longestTime)}s`, this.width * 0.5, py + ph * 0.85, 14, "#544c44");
+                }
+                if (this.shopFeedbackTimer > 0) SketchDrawer.text(ctx, this.shopFeedbackText, this.width * 0.5, this.shopBackBtn.y + this.shopBackBtn.h * 0.5, 14, this.shopFeedbackText.includes("Not enough") ? "#9c2b23" : "#2d6b38");
+                this.shopBackBtn.render(ctx, boilSeed);
+            }
+
+            renderGameOver(ctx, boilSeed) {
+                const s = this.lastRunSummary || { charName: "Warrior", level: 1, kills: 0, gold: 0, bonus: 0, time: 0 };
+                ctx.save(); ctx.fillStyle = "rgba(35,32,28,0.55)"; ctx.fillRect(0, 0, this.width, this.height);
+                const mw = Math.min(this.width * 0.84, 440), mh = Math.min(this.height - 24, 326);
+                const mx = (this.width - mw) * 0.5, my = (this.height - mh) * 0.5;
+                SketchDrawer.rect(ctx, mx, my, mw, mh, { seed: 950 + boilSeed, wobble: 1.4, strokeWidth: 2.6, fill: "#f8f3e9" });
+                SketchDrawer.text(ctx, "GAME OVER", this.width * 0.5, my + 34, 26, "#8f2c23");
+                SketchDrawer.text(ctx, `Hero: ${s.charName}   Level: ${s.level}`, this.width * 0.5, my + 82, 15, "#23201c");
+                SketchDrawer.text(ctx, `Enemies Killed: ${s.kills}`, this.width * 0.5, my + 118, 15, "#23201c");
+                SketchDrawer.text(ctx, `Time Survived: ${Math.floor(s.time)}s`, this.width * 0.5, my + 154, 15, "#23201c");
+                SketchDrawer.drawCoin(ctx, this.width * 0.5 - 82, my + 196, 9, 955);
+                SketchDrawer.text(ctx, `+${s.gold} Gold earned`, this.width * 0.5 + 8, my + 196, 16, "#7a5812");
+                this.goPlayAgainBtn.render(ctx, boilSeed); this.goMenuBtn.render(ctx, boilSeed);
+                ctx.restore();
+            }
+
+            renderLevelUpOverlay(ctx, boilSeed) {
+                ctx.save(); ctx.fillStyle = "rgba(35,32,28,0.48)"; ctx.fillRect(0, 0, this.width, this.height);
+                const titleY = Math.max(38, this.height * 0.14);
+                SketchDrawer.text(ctx, `LEVEL ${this.player.stats.level}! CHOOSE AN UPGRADE`, this.width * 0.5, titleY, Math.max(20, Math.min(32, this.height * 0.064)), "#fffdf8");
+                if (this.levelUpQueue > 0) SketchDrawer.text(ctx, `(+${this.levelUpQueue} more queued)`, this.width * 0.5, titleY + 26, 12, "#f2e5d0");
+                for (let i = 0; i < this.levelUpCards.length; i++) {
+                    const c = this.levelUpCards[i], r = this.levelUpCardRects[i], hovered = i === this.hoveredCardIndex, lift = hovered ? -5 : 0;
+                    ctx.save(); ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(r.x + 4, r.y + 6, r.w, r.h); ctx.restore();
+                    SketchDrawer.rect(ctx, r.x, r.y + lift, r.w, r.h, { seed: 610 + i * 23 + boilSeed, wobble: hovered ? 1.6 : 1.1, strokeWidth: hovered ? 3.0 : 2.2, color: c.color, fill: c.fill });
+                    SketchDrawer.text(ctx, c.typeLabel, r.x + r.w * 0.5, r.y + lift + 22, Math.max(10, Math.min(12, r.w * 0.06)), c.color);
+                    SketchDrawer.circle(ctx, r.x + r.w * 0.5, r.y + lift + r.h * 0.34, Math.min(26, r.h * 0.13), { seed: 630 + i, strokeWidth: 2.0, color: c.color, fill: "#fffdf8" });
+                    SketchDrawer.text(ctx, c.abbr, r.x + r.w * 0.5, r.y + lift + r.h * 0.34, Math.max(14, Math.min(19, r.h * 0.09)), c.color);
+                    SketchDrawer.text(ctx, c.name, r.x + r.w * 0.5, r.y + lift + r.h * 0.58, Math.max(13, Math.min(17, r.w * 0.082)), "#23201c");
+                    SketchDrawer.wrapText(ctx, c.desc, r.x + r.w * 0.5, r.y + lift + r.h * 0.74, r.w - 22, 14, Math.max(10, Math.min(12.5, r.w * 0.06)), "#4a433c", "center", false, 2);
+                }
+                ctx.restore();
+            }
+
+            renderPlaying(ctx, boilSeed) {
+                this.worldMap.render(ctx, this.camera, this.width, this.height);
+                const halfW = this.width * 0.5, halfH = this.height * 0.5;
+                const camLeft = this.camera.x - halfW - 60, camTop = this.camera.y - halfH - 60;
+                const camRight = this.camera.x + halfW + 60, camBottom = this.camera.y + halfH + 60;
+
+                ctx.save(); ctx.translate(halfW - this.camera.x, halfH - this.camera.y);
+                for (let i = 0; i < this.xpPool.items.length; i++) { const o = this.xpPool.items[i]; if (o.active && o.x >= camLeft && o.x <= camRight && o.y >= camTop && o.y <= camBottom) o.render(ctx); }
+                for (let i = 0; i < this.enemyPool.items.length; i++) { const e = this.enemyPool.items[i]; if (e.active && e.x >= camLeft && e.x <= camRight && e.y >= camTop && e.y <= camBottom) e.render(ctx, boilSeed); }
+                this.player.ability.renderWorld(ctx, this.player, boilSeed);
+                this.player.render(ctx, boilSeed);
+                for (let i = 0; i < this.projectilePool.items.length; i++) { const p = this.projectilePool.items[i]; if (p.active && p.x >= camLeft && p.x <= camRight && p.y >= camTop && p.y <= camBottom) p.render(ctx); }
+                this.particles.render(ctx);
+                this.dmgNumbers.render(ctx);
+                ctx.restore();
+
+                this.renderHUD(ctx, boilSeed);
+                if (this.stateMachine.current === GameStates.PLAYING && !this.tutorialVisible) {
+                    this.joystick.render(ctx, boilSeed);
+                    this.backBtn.render(ctx, boilSeed);
+                }
+            }
+
+            renderHUD(ctx, boilSeed) {
+                const st = this.player.stats, ab = this.player.ability;
+                // Reserve top-left 96x96px safe area for the WebView/APK shell X button
+                const padX = Math.max(104, this.safeInsets.left + 96);
+                const padY = Math.max(14, this.safeInsets.top + 12);
+                const barW = Math.max(140, Math.min(220, this.width * 0.23));
+
+                this.drawBar(ctx, padX, padY, barW, 20, st.hp / st.maxHp, "#c95b4e", `HP ${Math.ceil(st.hp)}/${st.maxHp}`, 510 + boilSeed);
+                this.drawBar(ctx, padX, padY + 26, barW * 0.88, 16, st.mana / st.maxMana, "#5b8ec9", `MP ${Math.floor(st.mana)}/${st.maxMana}`, 530 + boilSeed);
+                this.drawBar(ctx, padX, padY + 48, barW, 14, st.xp / st.xpToNext, "#6ab37c", `LV ${st.level}  XP ${st.xp}/${st.xpToNext}`, 550 + boilSeed);
+
+                let tx = padX, ty = padY + 70;
+                for (const skId of this.player.skills) {
+                    const sk = SKILL_POOL.find(s => s.id === skId); if (!sk) continue;
+                    SketchDrawer.rect(ctx, tx, ty, 22, 18, { seed: 700, strokeWidth: 1.4, color: "#3d5e39", fill: "#e7f0e6" });
+                    SketchDrawer.text(ctx, sk.abbr, tx + 11, ty + 9, 9, "#2d4a29"); tx += 25;
+                }
+                if (ab.activeTimer > 0 && ab.duration >= 1) SketchDrawer.text(ctx, `${ab.name.toUpperCase()} ${ab.activeTimer.toFixed(1)}s`, padX, ty + 28, 10, "#2c5e42", "left");
+
+                this.renderGoldBadge(ctx, this.backBtn.x - 118, padY + 2, this.runGold, boilSeed);
+
+                const br = this.abilityBtnRect, hasMana = st.mana >= ab.manaCost, onCd = ab.cooldownTimer > 0, ready = hasMana && !onCd;
+                SketchDrawer.circle(ctx, br.cx, br.cy, br.r, { seed: 590 + boilSeed, wobble: 1.2, segments: 18, strokeWidth: ready ? 2.4 : 1.8, color: ready ? "#23201c" : "rgba(35,32,28,0.45)", fill: ready ? "#fffdf8" : (onCd ? "#d8d1c5" : "#e8d8d6") });
+                ctx.save(); ctx.globalAlpha = ready ? 1 : 0.45; ab.renderIcon(ctx, br.cx, br.cy, br.r); ctx.restore();
+                if (onCd) {
+                    const ratio = ab.cooldownTimer / ab.cooldown;
+                    ctx.save(); ctx.beginPath(); ctx.moveTo(br.cx, br.cy);
+                    ctx.arc(br.cx, br.cy, br.r - 3, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * ratio);
+                    ctx.closePath(); ctx.fillStyle = "rgba(35,32,28,0.4)"; ctx.fill(); ctx.restore();
+                    SketchDrawer.text(ctx, `${Math.ceil(ab.cooldownTimer)}`, br.cx, br.cy, Math.max(14, br.r * 0.55), "#fffdf8");
+                } else {
+                    SketchDrawer.text(ctx, `${ab.manaCost} MP`, br.cx, br.cy + br.r + 12, 10, hasMana ? "#234966" : "#9c2b23");
+                }
+            }
+
+            drawBar(ctx, x, y, w, h, ratio, fillColor, label, seed) {
+                const r = Math.max(0, Math.min(1, ratio));
+                SketchDrawer.rect(ctx, x, y, w, h, { seed, wobble: 0.7, strokeWidth: 1.6, color: "#23201c", fill: "#f0e8da" });
+                if (r > 0) {
+                    ctx.save();
+                    ctx.fillStyle = fillColor;
+                    ctx.fillRect(x + 2, y + 2, Math.max(3, (w - 4) * r), h - 4);
+                    ctx.restore();
+                }
+                SketchDrawer.text(ctx, label, x + w * 0.5, y + h * 0.54, Math.max(9, Math.min(11.5, h * 0.6)), "#23201c");
+            }
+
+            renderRotatePrompt(ctx, boilSeed) {
+                ctx.save(); ctx.fillStyle = "rgba(244,239,230,0.94)"; ctx.fillRect(0, 0, this.width, this.height);
+                SketchDrawer.text(ctx, "Please rotate to landscape", this.width * 0.5, this.height * 0.5, Math.min(26, this.width * 0.065));
+                SketchDrawer.line(ctx, this.width * 0.25, this.height * 0.55, this.width * 0.75, this.height * 0.55, 999 + boilSeed, 1.4, 2.2, "#23201c");
+                ctx.restore();
+            }
+        }
+
+        window.addEventListener("load", () => {
+            const game = new Game("gameCanvas");
+            game.start();
+        });
+    </script>
+</body>
+</html>
