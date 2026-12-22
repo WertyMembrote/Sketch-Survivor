@@ -43,12 +43,13 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        setTheme(R.style.AppTheme);
         super.onCreate(state);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
         web = new WebView(this);
-        web.setFitsSystemWindows(true);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setGeolocationEnabled(true);
@@ -85,7 +86,13 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (chooser != null) chooser.onReceiveValue(null);
                 chooser = cb;
-                try { startActivityForResult(p.createIntent(), CHOOSER); }
+                try {
+                    // createIntent() breaks on extensions such as ".zip", so fall back to any file.
+                    Intent pick = p.createIntent();
+                    String[] types = p.getAcceptTypes();
+                    if (types.length != 1 || !types[0].contains("/")) pick.setType("*/*");
+                    startActivityForResult(pick, CHOOSER);
+                }
                 catch (Exception e) { chooser = null; return false; }
                 return true;
             }
@@ -102,7 +109,33 @@ public class MainActivity extends Activity {
                     Manifest.permission.ACCESS_COARSE_LOCATION}, GEO);
             }
         });
-        setContentView(web);
+        final android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        final int theme = Color.parseColor("#000000");
+        root.setBackgroundColor(theme);
+        root.addView(web);
+        setContentView(root);
+        // Android 15+ draws edge to edge: keep the page clear of bars, cutouts and the keyboard.
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener((v, in) -> {
+                android.graphics.Insets b = in.getInsets(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
+                v.setPadding(b.left, b.top, b.right, b.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+            int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            double lum = .299 * Color.red(theme) + .587 * Color.green(theme) + .114 * Color.blue(theme);
+            getWindow().getDecorView().post(() -> {
+                android.view.WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) c.setSystemBarsAppearance(lum > 150 ? light : 0, light);
+            });
+        }
+        // Android 16 no longer calls onBackPressed() for apps targeting API 36.
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                () -> { if (web.canGoBack()) web.goBack(); else finish(); });
+        }
         web.loadUrl("https://" + HOST + "/assets/www/index.html");
     }
 
@@ -113,6 +146,8 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void exitApp() { runOnUiThread(() -> finishAndRemoveTask()); }
         @JavascriptInterface
         public synchronized void begin(String name) {
             try {
