@@ -92,11 +92,13 @@
 
                     this.sfxGain.connect(this.masterGain);
                     this.musicGain.connect(this.masterGain);
-                    this.masterGain.connect(this.ctx.destination);
+                    const lim = this.ctx.createDynamicsCompressor();
+                    lim.threshold.value = -10; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.2;
+                    this.masterGain.connect(lim); lim.connect(this.ctx.destination);
 
                     this.masterGain.gain.value = this.muted ? 0 : 0.65;
-                    this.sfxGain.gain.value = 0.72;
-                    this.musicGain.gain.value = 0.22;
+                    this.sfxGain.gain.value = 0.9;
+                    this.musicGain.gain.value = 0.78;
 
                     const sampleRate = this.ctx.sampleRate || 44100;
                     const length = Math.floor(sampleRate * 0.5);
@@ -519,6 +521,7 @@
             }
 
             static text(ctx, str, x, y, size, color = "#23201c", align = "center", baseline = "middle", bold = true) {
+                size = Math.max(10.5, size);
                 ctx.save();
                 ctx.font = `${bold ? "700" : "400"} ${Math.round(size)}px "Courier New", Courier, monospace`;
                 ctx.textAlign = align;
@@ -530,7 +533,22 @@
                 ctx.restore();
             }
 
-            static wrapText(ctx, str, x, y, maxWidth, lineHeight, size, color = "#544c44", align = "left", bold = false, maxLines = 2) {
+            static fitText(ctx, str, x, y, w, h) {
+                ctx.save(); ctx.fillStyle = "#23201c"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+                let size = 12, lines;
+                for (;; size -= 0.5) {
+                    ctx.font = `700 ${size}px "Courier New", Courier, monospace`;
+                    lines = [""];
+                    for (const word of str.split(" ")) {
+                        const i = lines.length - 1, t = lines[i] ? lines[i] + " " + word : word;
+                        if (ctx.measureText(t).width > w && lines[i]) lines.push(word); else lines[i] = t;
+                    }
+                    if (lines.length * size * 1.1 <= h || size <= 8.5) break;
+                }
+                lines.forEach((l, i) => ctx.fillText(l, x, y + i * size * 1.1, w));
+                ctx.restore();
+            }
+            static wrapText(ctx, str, x, y, maxWidth, lineHeight, size, color = "#3d362f", align = "left", bold = false, maxLines = 2) {
                 ctx.save();
                 ctx.font = `${bold ? "700" : "400"} ${Math.round(size)}px "Courier New", Courier, monospace`;
                 ctx.textAlign = align;
@@ -893,7 +911,7 @@
 
         /**
          * ============================================================================
-         * 1D. ACHIEVEMENT SYSTEM (50 ACHIEVEMENTS)
+         * 1D. ACHIEVEMENT SYSTEM (90 ACHIEVEMENTS)
          * ============================================================================
          */
         const ACHIEVEMENT_TIERS = {
@@ -935,8 +953,8 @@
             { id: "r8", tier: "rare", name: "Spin to Win", desc: "Defeat 50 foes with Sword Spin.", goal: 50, val: s => s.abilityKills.swordSpin || 0 },
             { id: "r9", tier: "rare", name: "Orbital Strike", desc: "Defeat 50 foes with Elemental Orbit.", goal: 50, val: s => s.abilityKills.elementalOrbit || 0 },
             { id: "r10", tier: "rare", name: "Volley of Death", desc: "Defeat 50 foes with Arrow Burst.", goal: 50, val: s => s.abilityKills.arrowBurst || 0 },
-            { id: "r11", tier: "rare", name: "Untouchable Dash", desc: "Defeat 15 foes with Quick Dash.", goal: 15, val: s => s.abilityKills.quickDash || 0 },
-            { id: "r12", tier: "rare", name: "Speed Demon", desc: "Defeat 25 foes in Potion Rush.", goal: 25, val: s => s.abilityKills.potionRush || 0 },
+            { id: "r11", tier: "rare", name: "Untouchable Dash", desc: "Defeat 15 foes with Dash or Bleed.", goal: 15, val: s => s.abilityKills.quickDash || 0 },
+            { id: "r12", tier: "rare", name: "Speed Demon", desc: "Defeat 25 with Rush or gas.", goal: 25, val: s => s.abilityKills.potionRush || 0 },
             { id: "r13", tier: "rare", name: "Second Life", desc: "Trigger Second Wind revive.", goal: 1, val: s => s.secondWindTriggers },
             { id: "r14", tier: "rare", name: "Party of Six", desc: "Play runs with 3 different heroes.", goal: 3, val: s => (s.charsPlayed || []).length },
             { id: "r15", tier: "rare", name: "Rich Survivor", desc: "Earn 2,000 Gold in total.", goal: 2000, val: s => s.totalGoldEarned },
@@ -1014,61 +1032,36 @@
         ];
 
         function drawCompanionSprite(ctx, compId, x, y, r, angle = 0, bob = 0, seed = 300) {
-            const outline = "#1a1a1a";
-            ctx.save();
-            ctx.translate(x, y);
-
-            ctx.fillStyle = "rgba(35, 32, 28, 0.14)";
-            ctx.beginPath();
-            ctx.ellipse(0, r * 0.65, r * 0.72, r * 0.3, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.translate(0, bob);
-
+            const { P, E, L, both, eyes, shadow } = sketchKit(ctx, r, seed, null), t = Math.sin(bob * 2) * 0.15;
+            ctx.save(); ctx.translate(x, y); shadow(); ctx.translate(0, bob); ctx.rotate(angle);
             if (compId === "angryWolf") {
-                ctx.rotate(angle);
-                SketchDrawer.line(ctx, -r * 0.55, 0, -r * 1.25, Math.sin(bob * 2) * 3, seed + 1, 0.8, 3.4, "#59483b");
-                SketchDrawer.circle(ctx, 0, 0, r * 0.72, { seed, wobble: 0.9, strokeWidth: 2.0, color: outline, fill: "#8c7b6b" });
-                SketchDrawer.poly(ctx, [[-r * 0.1, -r * 0.52], [-r * 0.38, -r * 1.05], [r * 0.25, -r * 0.58]], { seed: seed + 2, strokeWidth: 1.7, color: outline, fill: "#695b4e" });
-                SketchDrawer.poly(ctx, [[-r * 0.1, r * 0.52], [-r * 0.38, r * 1.05], [r * 0.25, r * 0.58]], { seed: seed + 3, strokeWidth: 1.7, color: outline, fill: "#695b4e" });
-                SketchDrawer.poly(ctx, [[r * 0.25, -r * 0.3], [r * 1.02, 0], [r * 0.25, r * 0.3]], { seed: seed + 4, strokeWidth: 1.7, color: outline, fill: "#bfb1a3" });
-                ctx.fillStyle = "#d93829";
-                ctx.beginPath(); ctx.arc(r * 0.35, -r * 0.18, 2.0, 0, Math.PI * 2); ctx.arc(r * 0.35, r * 0.18, 2.0, 0, Math.PI * 2); ctx.fill();
+                L(-0.6, 0, -1.3, t * 2, 5, "#59483b");
+                both(s => { E(0.35 + s * t, s * 0.52, 0.24, 0.17, "#695b4e"); E(-0.5 - s * t, s * 0.48, 0.24, 0.17, "#695b4e"); });
+                E(-0.15, 0, 0.75, 0.46, "#8c7b6b", 2); L(-0.6, 0, 0.25, 0, 2, "#59483b"); L(0.25, -0.38, 0.25, 0.38, 4, "#b83b32");
+                E(0.6, 0, 0.4, 0.4, "#9c8b7b"); P([[0.8, -0.23], [1.3, 0], [0.8, 0.23]], "#bfb1a3"); both(s => P([[0.48, s * 0.2], [0.25, s * 0.66], [0.75, s * 0.32]], "#695b4e"));
+                eyes(0.8, 0.17, "#d93829"); E(1.24, 0, 0.09, 0.09, "#1a1a1a");
             } else if (compId === "elfFairy") {
-                SketchDrawer.poly(ctx, [[-r * 0.2, -r * 0.1], [-r * 1.25, -r * 0.95], [-r * 0.85, r * 0.15]], { seed: seed + 1, strokeWidth: 1.4, color: "#2d8a6d", fill: "rgba(180,245,220,0.7)" });
-                SketchDrawer.poly(ctx, [[r * 0.2, -r * 0.1], [r * 1.25, -r * 0.95], [r * 0.85, r * 0.15]], { seed: seed + 2, strokeWidth: 1.4, color: "#2d8a6d", fill: "rgba(180,245,220,0.7)" });
-                SketchDrawer.circle(ctx, 0, 0, r * 0.62, { seed, wobble: 0.7, strokeWidth: 1.8, color: outline, fill: "#b8f2dc" });
-                SketchDrawer.circle(ctx, 0, -r * 0.15, r * 0.36, { seed: seed + 3, strokeWidth: 1.4, color: "#2d8a6d", fill: "#fffdf8" });
-                SketchDrawer.line(ctx, 0, -r * 0.62, 0, -r * 1.1, seed + 4, 0.5, 1.8, "#f2c94c");
-            } else if (compId === "humanoidLizard") {
-                SketchDrawer.line(ctx, -r * 0.4, r * 0.3, -r * 1.15, r * 0.6, seed + 1, 0.8, 3.6, "#3d6b35");
-                SketchDrawer.circle(ctx, 0, 0, r * 0.68, { seed, wobble: 0.8, strokeWidth: 2.0, color: outline, fill: "#7db56b" });
-                SketchDrawer.poly(ctx, [[-r * 0.2, -r * 0.65], [0, -r * 1.12], [r * 0.22, -r * 0.65]], { seed: seed + 2, strokeWidth: 1.6, color: outline, fill: "#4e8a3c" });
-                ctx.fillStyle = "#f2c94c";
-                ctx.beginPath(); ctx.arc(-r * 0.22, -r * 0.12, 2.2, 0, Math.PI * 2); ctx.arc(r * 0.22, -r * 0.12, 2.2, 0, Math.PI * 2); ctx.fill();
+                both(s => { P([[0, s * 0.2], [0.25, s * (1.25 + t)], [-0.45, s * (1.1 + t)]], "#c9f5e4", 1.3); P([[-0.2, s * 0.2], [-0.7, s * (0.95 - t)], [-0.95, s * 0.5]], "#b8f2dc", 1.3); });
+                E(-0.1, 0, 0.36, 0.48, "#4fb58f"); both(s => E(0.35, s * 0.42, 0.14, 0.13, "#f1d0aa", 1.2));
+                E(0.15, 0, 0.45, 0.45, "#f2d266"); E(0.38, 0, 0.23, 0.28, "#f1d0aa", 1); eyes(0.48, 0.12, "#2d8a6d"); both(s => P([[0.15, s * 0.3], [-0.05, s * 0.72], [0.35, s * 0.34]], "#f1d0aa", 1.1));
             } else if (compId === "darkGhost") {
-                SketchDrawer.poly(ctx, [
-                    [-r * 0.68, r * 0.58], [-r * 0.72, -r * 0.2], [0, -r * 0.88], [r * 0.72, -r * 0.2], [r * 0.68, r * 0.58],
-                    [r * 0.25, r * 0.32], [0, r * 0.68], [-r * 0.25, r * 0.32]
-                ], { seed, wobble: 1.1, strokeWidth: 1.9, color: outline, fill: "rgba(95,72,130,0.82)" });
-                ctx.fillStyle = "#f2e8ff";
-                ctx.beginPath(); ctx.arc(-r * 0.22, -r * 0.15, 2.5, 0, Math.PI * 2); ctx.arc(r * 0.22, -r * 0.15, 2.5, 0, Math.PI * 2); ctx.fill();
+                P([[0.5, -0.62], [-0.3, -0.75], [-1.3, -0.55 + t], [-0.75, -0.25], [-1.35, t], [-0.75, 0.25], [-1.3, 0.55 + t], [-0.3, 0.75], [0.5, 0.62]], "#5b4a78", 2);
+                both(s => E(0.55, s * 0.72, 0.24, 0.17, "#75619a")); E(0.2, 0, 0.6, 0.6, "#75619a", 2.1); E(0.38, 0, 0.3, 0.38, "#2b2238", 1.2); eyes(0.48, 0.16, "#e8dcff");
             } else if (compId === "floatingHand") {
-                SketchDrawer.rect(ctx, -r * 0.52, -r * 0.28, r * 1.04, r * 0.88, { seed, wobble: 0.7, strokeWidth: 1.9, color: outline, fill: "#f2e8dc" });
-                for (let f = -1.5; f <= 1.5; f++) {
-                    SketchDrawer.line(ctx, f * r * 0.26, -r * 0.28, f * r * 0.26, -r * 0.86, seed + f + 5, 0.4, 3.6, outline);
-                    SketchDrawer.line(ctx, f * r * 0.26, -r * 0.28, f * r * 0.26, -r * 0.84, seed + f + 9, 0.4, 1.8, "#f2e8dc");
-                }
-                SketchDrawer.line(ctx, r * 0.52, r * 0.1, r * 0.9, -r * 0.22, seed + 12, 0.4, 3.6, outline);
+                E(-0.75, 0, 0.3, 0.42, "#5a3d74", 2);
+                [-0.42, -0.14, 0.14, 0.42].forEach(v => { E(0.55, v, 0.42, 0.14, "#f1d0aa", 1.6); L(0.55, v - 0.06, 0.55, v + 0.06, 1); });
+                P([[-0.35, 0.35], [0.2, 0.95], [0.55, 0.9], [0.2, 0.45]], "#f1d0aa"); E(-0.05, 0, 0.55, 0.56, "#f1d0aa", 2.1); L(-0.6, -0.4, -0.6, 0.4, 4, "#d9a726");
             } else if (compId === "stoneGolem") {
-                SketchDrawer.rect(ctx, -r * 0.98, -r * 0.25, r * 0.36, r * 0.65, { seed: seed + 1, strokeWidth: 1.8, color: outline, fill: "#85807a" });
-                SketchDrawer.rect(ctx, r * 0.62, -r * 0.25, r * 0.36, r * 0.65, { seed: seed + 2, strokeWidth: 1.8, color: outline, fill: "#85807a" });
-                SketchDrawer.rect(ctx, -r * 0.66, -r * 0.58, r * 1.32, r * 1.16, { seed, wobble: 0.9, strokeWidth: 2.2, color: outline, fill: "#a39e97" });
-                SketchDrawer.rect(ctx, -r * 0.36, -r * 0.92, r * 0.72, r * 0.42, { seed: seed + 3, strokeWidth: 1.8, color: outline, fill: "#8c8780" });
-                ctx.fillStyle = "#f29b38";
-                ctx.beginPath(); ctx.arc(-r * 0.14, -r * 0.72, 1.9, 0, Math.PI * 2); ctx.arc(r * 0.14, -r * 0.72, 1.9, 0, Math.PI * 2); ctx.fill();
+                both(s => E(s * t, s * 0.42, 0.3, 0.23, "#6f6961"));
+                P([[-0.65, -0.55], [0.2, -0.72], [0.5, 0], [0.2, 0.72], [-0.65, 0.55]], "#97918a", 2.2);
+                both(s => { E(0.1, s * 0.82, 0.36, 0.3, "#847e76"); E(0.62, s * 0.78, 0.28, 0.26, "#6f6961"); });
+                E(0.2, 0, 0.36, 0.36, "#aaa49c"); eyes(0.4, 0.14, "#f29b38"); L(-0.5, -0.2, -0.15, 0.15, 1.3); E(-0.35, -0.42, 0.18, 0.12, "#7d9a5c", 0.8);
+            } else {
+                L(-0.45, 0, -0.95, t * 2, 6, "#4f8a46"); L(-0.95, t * 2, -1.4, -t, 3, "#4f8a46");
+                both(s => E(s * t, s * 0.42, 0.3, 0.18, "#4f8a46")); E(-0.1, 0, 0.45, 0.55, "#8a6a45", 2);
+                both(s => { E(0.12, s * 0.55, 0.25, 0.18, "#6aad5c"); E(0.52, s * 0.55, 0.16, 0.15, "#6aad5c"); });
+                P([[0, -0.36], [0.55, -0.34], [1.1, -0.14], [1.1, 0.14], [0.55, 0.34], [0, 0.36]], "#6aad5c", 2); eyes(0.52, 0.27, "#f2c94c"); [-0.55, -0.25, 0.05].forEach(v => P([[v, -0.1], [v + 0.22, 0], [v, 0.1]], "#d9a726", 1));
             }
-
             ctx.restore();
         }
 
@@ -1279,6 +1272,7 @@
             createDefaultStats() {
                 return {
                     totalKills: 0,
+                    bossesDefeated: 0,
                     killsByType: {},
                     totalGoldEarned: 0,
                     totalGoldSpent: 0,
@@ -1658,7 +1652,7 @@
             constructor() { this.reset(); }
             reset(base = null, metaUpgrades = null) {
                 const u = metaUpgrades || {};
-                this.attackSpeed = 1; this.fov = 1; this.healPower = 1; this.shieldPower = 0; this.floor = 0; this.healed = 0;
+                this.attackSpeed = 1; this.fov = 1; this.healPower = 1; this.floor = 0; this.healed = 0;
                 this.maxHp = (base ? base.maxHp : 100) + (u.maxHp || 0) * 15;
                 this.hp = this.maxHp;
                 this.maxMana = (base ? base.maxMana : 100) + (u.maxMana || 0) * 12;
@@ -1713,7 +1707,7 @@
             { id: "zealot", name: "Zealot's Rhythm", abbr: "ZR", desc: "+20% Attack Speed.", inf: false },
             { id: "eagle", name: "Eagle Eye", abbr: "EE", desc: "+15% view and shot range.", inf: false },
             { id: "blessed", name: "Blessed Touch", abbr: "BT", desc: "+20% Heal Power; kills may heal.", inf: false },
-            { id: "pact", name: "Summoner's Pact", abbr: "SP", desc: "Zombies +30% HP and damage.", inf: false },
+            { id: "pact", name: "Summoner's Pact", abbr: "SP", desc: "Thralls +30% HP and damage.", inf: false },
             { id: "ward", name: "Guardian Ward", abbr: "GW", desc: "A shield every 10s.", inf: true },
             { id: "executioner", name: "Executioner", abbr: "XE", desc: "More dmg to stunned or weak foes.", inf: true },
             { id: "retribution", name: "Holy Retribution", abbr: "HR", desc: "May strike back when hit.", inf: true },
@@ -1732,16 +1726,26 @@
             { id: "knockback", name: "Knockback", abbr: "KB", desc: "Hits push enemies backward." },
             { id: "homing", name: "Homing", abbr: "HM", desc: "Projectiles curve to nearest foe." },
             { id: "berserk", name: "Berserk", abbr: "BZ", desc: "+40% dmg when HP is below 40%." },
-            { id: "secondWind", name: "Second Wind", abbr: "SW", desc: "Revive once with 40% HP." }
+            { id: "amp", name: "Hex Amplifier", abbr: "HA", desc: "+15% dmg to afflicted foes.", inf: true },
+{ id: "echo", name: "Paralytic Echo", abbr: "PE", desc: "Hits may extend stuns.", inf: false },
+{ id: "conduit", name: "Arcane Conduit", abbr: "AC", desc: "Kills give mana, cut cooldown.", inf: false },
+{ id: "mark", name: "Executioner's Mark", abbr: "EM", desc: "+25% vs stunned or low HP.", inf: false },
+{ id: "momentum", name: "Cursed Momentum", abbr: "MO", desc: "Afflicted kills grant haste.", inf: false },
+{ id: "master", name: "Status Master", abbr: "SM", desc: "Debuffs last 30% longer, +10% dmg.", inf: false },
+{ id: "focus", name: "Overcharge Focus", abbr: "OF", desc: "Casts +30% AP above half mana.", inf: false },
+{ id: "rhythm", name: "Battle Rhythm", abbr: "BR", desc: "Hits trim ability cooldown.", inf: false },
+{ id: "vital", name: "Vital Flow", abbr: "VF", desc: "Healing power feeds mana.", inf: false },
+{ id: "glass", name: "Glass Cannon", abbr: "GC", desc: "+25% AD/AP, -15% max HP.", inf: false },
+{ id: "secondWind", name: "Second Wind", abbr: "SW", desc: "Revive once with 40% HP." }
         ];
 
         const ABILITY_UPGRADES = {
             holySmite: [{ id: "cs_cnt", name: "More Light", abbr: "N+", desc: "+1 smite.", maxStacks: 3 },{ id: "cs_rad", name: "Wide Judgment", abbr: "R+", desc: "Larger smite radius.", maxStacks: 3 },{ id: "cs_echo", name: "Aftershock", abbr: "EC", desc: "Delayed second smite.", maxStacks: 2 },{ id: "cs_cd", name: "Swift Prayer", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 }],
-            undeadSummon: [{ id: "nc_cnt", name: "Grave Legion", abbr: "Z+", desc: "+1 zombie.", maxStacks: 2 },{ id: "nc_pow", name: "Dark Vigor", abbr: "HP", desc: "Stronger zombies.", maxStacks: 3 },{ id: "nc_boom", name: "Corpse Burst", abbr: "EX", desc: "Zombies explode on death.", maxStacks: 2 },{ id: "nc_cd", name: "Quick Rites", abbr: "CD", desc: "-30% cooldown, faster zombies.", maxStacks: 2 }],
-            warWrath: [{ id: "ww_dur", name: "Long Rage", abbr: "D+", desc: "+2s duration.", maxStacks: 3 },{ id: "ww_pow", name: "Blood Frenzy", abbr: "PW", desc: "Stronger boost.", maxStacks: 3 },{ id: "ww_drn", name: "Iron Will", abbr: "DR", desc: "Slower HP drain.", maxStacks: 2 },{ id: "ww_cd", name: "Restless", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 }],
+            undeadSummon: [{ id: "nc_cnt", name: "Grave Legion", abbr: "Z+", desc: "+5 resurrection cap.", maxStacks: 3 },{ id: "nc_pow", name: "Dark Vigor", abbr: "HP", desc: "Stronger thralls.", maxStacks: 3 },{ id: "nc_boom", name: "Corpse Burst", abbr: "EX", desc: "Thralls explode on death.", maxStacks: 2 },{ id: "nc_cd", name: "Quick Rites", abbr: "CD", desc: "-30% cooldown, faster thralls.", maxStacks: 2 }],
+            warWrath: [{ id: "ww_dur", name: "Long Rage", abbr: "D+", desc: "+2s rage. 4s downtime stays.", maxStacks: 3 },{ id: "ww_pow", name: "Blood Frenzy", abbr: "PW", desc: "Stronger boost.", maxStacks: 3 },{ id: "ww_drn", name: "Iron Will", abbr: "DR", desc: "Slower HP drain.", maxStacks: 2 },{ id: "ww_cd", name: "Restless", abbr: "CD", desc: "-30% CD, never below rage+4s.", maxStacks: 2 }],
             holyDefense: [{ id: "hd_dur", name: "Long Vigil", abbr: "D+", desc: "+1.5s invulnerability.", maxStacks: 2 },{ id: "hd_cd", name: "Devotion", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 },{ id: "hd_heal", name: "Grace", abbr: "HL", desc: "Heal on activation.", maxStacks: 3 },{ id: "hd_burst", name: "Holy Burst", abbr: "BR", desc: "Burst hurts nearby foes on cast.", maxStacks: 3 }],
             disciplinedStrike: [{ id: "ds_dur", name: "Deep Focus", abbr: "D+", desc: "+2s duration.", maxStacks: 3 },{ id: "ds_dmg", name: "Iron Fist", abbr: "DM", desc: "+20% strike damage.", maxStacks: 3 },{ id: "ds_prc", name: "Palm Wave", abbr: "PR", desc: "Flurry strikes pierce +2.", maxStacks: 2 },{ id: "ds_cd", name: "Meditation", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 }],
-            hexParalysis: [{ id: "hx_dur", name: "Lingering Hex", abbr: "D+", desc: "+2s stun.", maxStacks: 2 },{ id: "hx_vul", name: "Frailty", abbr: "VU", desc: "Stunned take +25% damage.", maxStacks: 1 },{ id: "hx_dot", name: "Rot Curse", abbr: "DT", desc: "Damage over time after stun.", maxStacks: 2 },{ id: "hx_cd", name: "Quick Curse", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 }],
+            hexParalysis: [{ id: "hx_dur", name: "Lingering Hex", abbr: "D+", desc: "+2s stun.", maxStacks: 2 },{ id: "hx_vul", name: "Frailty", abbr: "VU", desc: "Stunned take +25% damage.", maxStacks: 1 },{ id: "hx_dot", name: "Rot Curse", abbr: "DT", desc: "Damage over time after stun.", maxStacks: 2 },{ id: "hx_cd", name: "Quick Curse", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 },{ id: "hx_con", name: "Hex Contagion", abbr: "HC", desc: "Stunned deaths spread the hex.", maxStacks: 2 },{ id: "hx_sip", name: "Cursed Siphon", abbr: "CS", desc: "Heal from damage to stunned.", maxStacks: 2 },{ id: "hx_sha", name: "Shattered Mind", abbr: "SX", desc: "Burst damage when stun ends.", maxStacks: 2 },{ id: "hx_mas", name: "Hex Mastery", abbr: "MA", desc: "Stunned kills cut hex cooldown.", maxStacks: 2 }],
             swordSpin: [
                 { id: "ss_dur", name: "Endless Spin", abbr: "D+", desc: "+1.5s Sword Spin duration.", maxStacks: 3 },
                 { id: "ss_rad", name: "Wide Arc", abbr: "R+", desc: "+22px Sword Spin radius.", maxStacks: 3 },
@@ -1752,6 +1756,7 @@
                 { id: "qd_dist", name: "Long Step", abbr: "L+", desc: "+25% Quick Dash distance.", maxStacks: 3 },
                 { id: "qd_dmg", name: "Blade Rush", abbr: "DM", desc: "Dash damages enemies passed.", maxStacks: 2 },
                 { id: "qd_cd", name: "Swift Reset", abbr: "CD", desc: "-20% Quick Dash cooldown.", maxStacks: 3 },
+                { id: "qd_bleed", name: "Deep Cuts", abbr: "BL", desc: "+1 Bleed stack per dash hit.", maxStacks: 2 },
                 { id: "qd_inv", name: "Shadow Veil", abbr: "IV", desc: "Brief invulnerability in dash.", maxStacks: 1 }
             ],
             woundHeal: [
@@ -1775,6 +1780,7 @@
             potionRush: [
                 { id: "pr_dur", name: "Potent Brew", abbr: "D+", desc: "+2s Potion Rush duration.", maxStacks: 3 },
                 { id: "pr_as", name: "Hyper Hands", abbr: "AS", desc: "+25% attack speed in Rush.", maxStacks: 2 },
+                { id: "pr_gas", name: "Caustic Fumes", abbr: "TX", desc: "+35% toxic gas damage.", maxStacks: 3 },
                 { id: "pr_inv", name: "Iron Elixir", abbr: "IV", desc: "Brief invulnerability at start.", maxStacks: 1 },
                 { id: "pr_cd", name: "Fast Brewing", abbr: "CD", desc: "-20% Potion Rush cooldown.", maxStacks: 3 }
             ]
@@ -1803,7 +1809,7 @@
                 this.orbitAngle = 0; this.healFlash = 0; this.upgradeStacks = {}; this.hotTimer = 0; this.drBuffTimer = 0;
                 this.vfxTimer = 0;
                 this.smites = Array.from({ length: 16 }, () => ({ on: false }));
-                this.zombies = Array.from({ length: 3 }, () => ({ on: false }));
+                this.zombies = Array.from({ length: 25 }, () => ({ on: false })); this.grave = []; this.shards = []; this.armed = false;
                 this.wardT = 0; this.staticT = 0;
             }
             smite(x, y, delay, mult) { const m = this.smites.find(s => !s.on); if (m) Object.assign(m, { on: true, x, y, t: delay, fx: 0, mult, cast: this.casts }); }
@@ -1825,18 +1831,59 @@
                 }
                 for (const z of this.zombies || []) {
                     if (!z.on) continue;
-                    z.cd -= dt; z.hurtCd -= dt;
+                    const b = z.body; z.cd -= dt; z.hurtCd -= dt; b.wobblePhase += dt * 4;
                     let foe = null, best = Infinity;
-                    for (const e of game.enemyPool.items) if (e.active) { const d = Math.hypot(e.x - z.x, e.y - z.y); if (d < best) { best = d; foe = e; } }
+                    for (const e of game.enemyPool.items) if (e.active) { const d = Math.hypot(e.x - z.x, e.y - z.y) - e.radius; if (d < best) { best = d; foe = e; } }
                     const tx = foe && best < 500 ? foe : player, d = Math.hypot(tx.x - z.x, tx.y - z.y) || 1;
-                    if (d > tx.radius + 14) { z.x += (tx.x - z.x) / d * 110 * dt; z.y += (tx.y - z.y) / d * 110 * dt; }
-                    if (foe && best < foe.radius + 20) {
-                        if (z.cd <= 0) { z.cd = 0.8 - this.getStacks("nc_cd") * 0.2; game.recordDamage(z.dmg); game.dmgNumbers.spawn(foe.x, foe.y, z.dmg, "#5fbf5a"); if (foe.takeDamage(z.dmg)) game.onEnemyKilled(foe, "zombie"); }
-                        if (z.hurtCd <= 0 && !(foe.stunTimer > 0)) { z.hurtCd = 0.75; z.hp -= foe.contactDamage; }
+                    const range = z.ranged ? 200 : b.radius + 4, sp = Math.hypot(player.x - z.x, player.y - z.y) > 600 ? 420 : 130 + this.getStacks("nc_cd") * 30;
+                    if (d > tx.radius + (tx === foe ? range : 40)) { z.x += (tx.x - z.x) / d * sp * dt; z.y += (tx.y - z.y) / d * sp * dt; }
+                    if (foe && best < range + 6 && z.cd <= 0) {
+                        z.cd = 0.8 - this.getStacks("nc_cd") * 0.15; game.recordDamage(z.dmg); game.dmgNumbers.spawn(foe.x, foe.y, z.dmg, "#5fbf5a");
+                        if (z.ranged) game.particles.spawnSiphon(z.x, z.y, foe.x, foe.y, "#5fbf5a");
+                        if (foe.takeDamage(z.dmg)) game.onEnemyKilled(foe, "zombie");
                     }
-                    for (const p of game.projectilePool.items) if (p.active && p.isEnemy && Math.hypot(p.x - z.x, p.y - z.y) < 18) { p.active = false; z.hp -= p.damage; }
-                    if (z.hp <= 0) { z.on = false; game.particles.burst(z.x, z.y, "#5fbf5a", 8, "poof", 80, 8); const b = this.getStacks("nc_boom"); if (b) this.hurt(game, z.x, z.y, 80, st.abilityDamage * b, "zombie"); }
+                    if (foe && best < b.radius + 6 && z.hurtCd <= 0 && !(foe.stunTimer > 0)) { z.hurtCd = 0.75; z.hp -= foe.contactDamage; }
+                    for (const p of game.projectilePool.items) if (p.active && p.isEnemy && Math.hypot(p.x - z.x, p.y - z.y) < b.radius) { p.active = false; z.hp -= p.damage; }
+                    b.x = z.x; b.y = z.y;
+                    if (z.hp <= 0) { z.on = false; game.particles.burst(z.x, z.y, "#5fbf5a", 8, "poof", 80, 8); const n = this.getStacks("nc_boom"); if (n) this.hurt(game, z.x, z.y, 80, st.abilityDamage * n, "zombie"); }
                 }
+                if (this.id === "elementalOrbit") this.updateShards(dt, player, game);
+            }
+            raiseCap() { return 10 + this.getStacks("nc_cnt") * 5; }
+            raise(player, game) {
+                const q = game.saveManager.data.stats, pow = (1 + this.getStacks("nc_pow") * 0.35) * (player.stacks.pact ? 1.3 : 1);
+                let alive = this.zombies.filter(z => z.on).length, n = 0;
+                for (const z of this.zombies) {
+                    if (alive >= this.raiseCap() || !this.grave || !this.grave.length) break;
+                    if (z.on) continue;
+                    const g = this.grave.pop(), a = alive * 2.4, x = player.x + Math.cos(a) * 60, y = player.y + Math.sin(a) * 60;
+                    z.body = z.body || new Enemy(); z.body.spawn(x, y, g.def, game.difficultyMult);
+                    const hp = g.hp * pow;
+                    Object.assign(z, { on: true, x, y, hp, maxHp: hp, dmg: Math.max(g.dmg, 8 + player.stats.abilityDamage * 0.35) * pow, ranged: g.def.role === "ranged", cd: 0, hurtCd: 0 });
+                    alive++; n++; q.summons = (q.summons || 0) + 1;
+                    game.particles.spawnRing(x, y, 8, 40, "#3f7d46", 0.4, 3);
+                }
+                q.bestLegion = Math.max(q.bestLegion || 0, alive);
+                game.dmgNumbers.spawn(player.x, player.y - 40, n, "#5fbf5a", true, n ? "RAISED " : "NO SOULS ");
+                game.checkAchievements();
+            }
+            updateShards(dt, player, game) {
+                if (this.activeTimer > 0) { this.armed = true; return; }
+                if (this.armed) {
+                    this.armed = false;
+                    const n = 4 + this.getStacks("eo_orb") * 2, r = 72 + this.getStacks("eo_rad") * 24;
+                    this.shards = Array.from({ length: n }, (_, k) => ({ a: this.orbitAngle + k * Math.PI * 2 / n, r, x: player.x, y: player.y, ox: player.x, oy: player.y, el: k % 4, hit: new Set() }));
+                    game.particles.spawnRing(player.x, player.y, r, 480, "#b892ff", 0.5, 5);
+                }
+                const dmg = Math.max(40, player.stats.abilityDamage * 3);
+                for (const h of this.shards || []) {
+                    h.r += 560 * dt; h.a += 3.2 * dt; h.x = h.ox + Math.cos(h.a) * h.r; h.y = h.oy + Math.sin(h.a) * h.r;
+                    for (const e of game.enemyPool.items) if (e.active && !h.hit.has(e) && Math.hypot(e.x - h.x, e.y - h.y) < 34 + e.radius) {
+                        h.hit.add(e); game.recordDamage(dmg); game.dmgNumbers.spawn(e.x, e.y, dmg, "#b892ff");
+                        if (e.takeDamage(dmg)) game.onEnemyKilled(e, "elementalOrbit");
+                    }
+                }
+                if (this.shards) this.shards = this.shards.filter(h => h.r < 600);
             }
             getStacks(upgId) { return this.upgradeStacks[upgId] || 0; }
             addUpgrade(upgId) {
@@ -1848,7 +1895,7 @@
                     this.cooldown = Math.max(this.baseCooldown * 0.5, this.cooldown * 0.8);
                 }
             }
-            canActivate(player) { return this.cooldownTimer <= 0 && player.stats.mana >= this.manaCost; }
+            canActivate(player) { return this.cooldownTimer <= 0 && !(this.id === "warWrath" && this.activeTimer > 0) && player.stats.mana >= this.manaCost; }
             activate(player, game) {
                 if (!this.canActivate(player)) return false;
                 player.stats.mana -= this.manaCost; this.cooldownTimer = this.cooldown;
@@ -1867,15 +1914,12 @@
                         if (this.getStacks("cs_echo")) this.smite(e.x, e.y, 1.1 + i * 0.08, 0.3 * this.getStacks("cs_echo"));
                     }
                 } else if (this.id === "undeadSummon") {
-                    const q = game.saveManager.data.stats, max = 1 + this.getStacks("nc_cnt"), pow = (1 + this.getStacks("nc_pow") * 0.35) * (player.stacks.pact ? 1.3 : 1);
-                    const z = this.zombies.slice(0, max).find(z => !z.on) || this.zombies.slice(0, max).sort((a, b) => a.born - b.born)[0];
-                    const hp = (60 + player.stats.level * 8 + player.stats.abilityDamage) * pow;
-                    Object.assign(z, { on: true, x: player.x + 30, y: player.y, hp, maxHp: hp, dmg: (8 + player.stats.abilityDamage * 0.35) * pow, cd: 0, hurtCd: 0, born: game.runTime });
-                    q.summons = (q.summons || 0) + 1; q.bestLegion = Math.max(q.bestLegion || 0, this.zombies.filter(z => z.on).length);
-                    game.particles.spawnRing(z.x, z.y, 8, 40, "#3f7d46", 0.4, 3); game.checkAchievements();
+                    this.raise(player, game);
                 } else if (this.id === "warWrath") {
                     this.activeTimer = 6 + this.getStacks("ww_dur") * 2; player.stats.floor = 1;
                 }
+                if (this.id === "warWrath") this.cooldownTimer = Math.max(this.cooldown, this.activeTimer + 4);
+                this.cdMax = this.cooldownTimer;
                 const st = player.stats, q = game.saveManager.data.stats;
                 if (this.id === "holyDefense") {
                     this.activeTimer = 3 + this.getStacks("hd_dur") * 1.5; player.invulnTimer = Math.max(player.invulnTimer, this.activeTimer);
@@ -1897,7 +1941,7 @@
                     if (mag > 0.1) { this.dashDirX = jx / mag; this.dashDirY = jy / mag; }
                     else { this.dashDirX = Math.cos(player.facingAngle); this.dashDirY = Math.sin(player.facingAngle); }
                     const dashDist = (175 + Math.min(200, player.stats.abilityDamage) * 0.5) * (1 + this.getStacks("qd_dist") * 0.25);
-                    this.dashSpeed = dashDist / 0.15; this.activeTimer = 0.15;
+                    this.dashSpeed = dashDist / 0.15; this.activeTimer = 0.15; this.dashHit = new Set();
                     game.particles.spawnGhost(player.x, player.y, player.facingAngle, player.characterDef);
                     if (this.getStacks("qd_inv") > 0) player.invulnTimer = Math.max(player.invulnTimer, 0.35);
                 } else if (this.id === "woundHeal") {
@@ -1943,7 +1987,7 @@
                 if (this.healFlash > 0) this.healFlash = Math.max(0, this.healFlash - dt);
                 this.updateMinions(dt, player, game);
                 const k = player.stacks;
-                if (k.ward && (this.wardT -= dt) <= 0) { this.wardT = 10; player.companionShield = Math.max(player.companionShield, 5 + k.ward * 10 + player.stats.shieldPower); }
+                if (k.ward && (this.wardT -= dt) <= 0) { this.wardT = 10; player.companionShield = Math.max(player.companionShield, 5 + k.ward * 10); }
                 if (k.static && (this.staticT -= dt) <= 0) { this.staticT = 2; game.particles.spawnRing(player.x, player.y, 14, 90, "#4a8ac2", 0.25, 2); this.hurt(game, player.x, player.y, 90, player.stats.abilityDamage * 0.25 * k.static, "static"); }
                 if (this.drBuffTimer > 0) this.drBuffTimer = Math.max(0, this.drBuffTimer - dt);
                 if (this.hotTimer > 0) {
@@ -1995,20 +2039,15 @@
                             player.x, player.y, "rgba(45,45,55,0.45)", 0.16, 1.8
                         );
                     }
-                    if (this.getStacks("qd_dmg") > 0) {
-                        const dmg = player.stats.abilityDamage * (0.55 + this.getStacks("qd_dmg") * 0.35);
-                        const enemies = game.enemyPool.items;
-                        for (let i = 0; i < enemies.length; i++) {
-                            const e = enemies[i]; if (!e.active) continue;
-                            const lastHit = this.orbHitCooldowns.get(e) || 0;
-                            if (game.runTime - lastHit < 0.25) continue;
-                            const dx = e.x - player.x, dy = e.y - player.y, maxD = player.radius + e.radius + 14;
-                            if (dx * dx + dy * dy <= maxD * maxD) {
-                                this.orbHitCooldowns.set(e, game.runTime);
-                                game.recordDamage(dmg);
-                                game.dmgNumbers.spawn(e.x, e.y, dmg, "#b892ff");
-                                if (e.takeDamage(dmg)) game.onEnemyKilled(e, "quickDash");
-                            }
+                    for (const e of game.enemyPool.items) {
+                        if (!e.active || this.dashHit.has(e) || Math.hypot(e.x - player.x, e.y - player.y) > player.radius + e.radius + 14) continue;
+                        this.dashHit.add(e);
+                        e.bleed = (e.bleed || 0) + 1 + this.getStacks("qd_bleed");
+                        game.particles.burst(e.x, e.y, "#b3261e", 6, "spark", 110, 4);
+                        if (this.getStacks("qd_dmg") > 0) {
+                            const dmg = player.stats.abilityDamage * (0.55 + this.getStacks("qd_dmg") * 0.35);
+                            game.recordDamage(dmg); game.dmgNumbers.spawn(e.x, e.y, dmg, "#b892ff");
+                            if (e.takeDamage(dmg)) game.onEnemyKilled(e, "quickDash");
                         }
                     }
                 } else if (this.id === "elementalOrbit") {
@@ -2019,13 +2058,15 @@
                     for (let k = 0; k < orbCount; k++) {
                         const a = this.orbitAngle + (k * Math.PI * 2 / orbCount);
                         const ox = player.x + Math.cos(a) * orbitR, oy = player.y + Math.sin(a) * orbitR;
-                        for (let i = 0; i < enemies.length; i++) {
+                        for (const p of game.projectilePool.items) if (p.active && p.isEnemy && Math.hypot(p.x - ox, p.y - oy) < 24) { p.active = false; game.particles.burst(ox, oy, elemColors[k % 4], 5, "spark", 90, 3); }
+                    if (game.boss) for (const h of game.boss.hz) if (h.on && h.type === "shot" && Math.hypot(h.x - ox, h.y - oy) < h.r + 18) h.on = false;
+                    for (let i = 0; i < enemies.length; i++) {
                             const e = enemies[i]; if (!e.active) continue;
                             const lastHit = this.orbHitCooldowns.get(e) || 0;
                             if (game.runTime - lastHit < 0.35) continue;
                             const dx = e.x - ox, dy = e.y - oy, hitD = 16 + e.radius;
                             if (dx * dx + dy * dy <= hitD * hitD) {
-                                this.orbHitCooldowns.set(e, game.runTime);
+                                this.orbHitCooldowns.set(e, game.runTime); { const kd = Math.hypot(e.x - player.x, e.y - player.y) || 1, push = e.isBoss ? 6 : 70; e.x += (e.x - player.x) / kd * push; e.y += (e.y - player.y) / kd * push; }
                                 game.recordDamage(dmg);
                                 game.dmgNumbers.spawn(e.x, e.y, dmg, "#b892ff");
                                 game.particles.burst(ox, oy, elemColors[k % 4], 4, "spark", 85, 3.5);
@@ -2037,6 +2078,7 @@
                     }
                 } else if (this.id === "potionRush") {
                     player.speedMultiplier = 2.0; player.attackSpeedMultiplier = 1 + this.getStacks("pr_as") * 0.25;
+                    if ((this.gasDrop = (this.gasDrop || 0) - dt) <= 0) { this.gasDrop = 0.08; (this.clouds || (this.clouds = [])).push({ x: player.x, y: player.y, t: 3 }); }
                     if (this.vfxTimer <= 0) {
                         this.vfxTimer = 0.09;
                         game.particles.burst(player.x, player.y + 8, "#7ed68e", 1, "bubble", 40, 4);
@@ -2055,12 +2097,14 @@
                     if (s.fx > 0) for (let i = -1; i < 2; i++) SketchDrawer.line(ctx, s.x + i * 11, s.y - 180, s.x + i * 7, s.y, 505 + i + boilSeed, 2, i ? 3 : 8, "rgba(230,180,40,0.8)");
                 }
                 for (const z of this.zombies || []) if (z.on) {
-                    const o = "#1a1a1a";
-                    SketchDrawer.circle(ctx, z.x, z.y, 13, { seed: 520 + boilSeed, wobble: 1.6, strokeWidth: 2, color: o, fill: "#86b877" });
-                    for (const d of [-9, 9]) SketchDrawer.line(ctx, z.x + d, z.y + 3, z.x + d * 2, z.y - 5, 521 + d, 1, 3.5, "#4f7a45");
-                    for (const d of [-4, 4]) SketchDrawer.circle(ctx, z.x + d, z.y - 3, 2.4, { seed: 530 + d, strokeWidth: 1, color: "#1f5c2a", fill: "#d8ff8a" });
-                    SketchDrawer.line(ctx, z.x - 12, z.y - 20, z.x - 12 + 24 * z.hp / z.maxHp, z.y - 20, 540, 0.3, 3, "#2d8a4e");
+                    const r = z.body.radius;
+                    z.body.render(ctx, boilSeed);
+                    SketchDrawer.circle(ctx, z.x, z.y, r + 4, { seed: 520 + boilSeed, wobble: 3, strokeWidth: 2, color: "#1f7a45", fill: "rgba(90,220,140,0.45)" });
+                    for (const d of [-0.3, 0.3]) SketchDrawer.circle(ctx, z.x + d * r, z.y - r * 0.2, 3, { seed: 530, strokeWidth: 1, color: "#1f5c2a", fill: "#e4ffb0" });
+                    SketchDrawer.text(ctx, "☠", z.x, z.y - r - 14, 12, "#1f7a45");
+                    SketchDrawer.line(ctx, z.x - 12, z.y - r - 4, z.x - 12 + 24 * z.hp / z.maxHp, z.y - r - 4, 540, 0.3, 3, "#2d8a4e");
                 }
+                for (const h of this.shards || []) SketchDrawer.circle(ctx, h.x, h.y, 22, { seed: 560 + h.el + boilSeed, wobble: 4, strokeWidth: 3, color: "#2b2233", fill: ["#f29b38", "#7bc2f5", "#a68e74", "#b5e0e3"][h.el] });
                 if (this.activeTimer <= 0) return;
                 if (this.id === "warWrath") { SketchDrawer.circle(ctx, player.x, player.y, player.radius + 12, { seed: 550 + boilSeed, wobble: 4, strokeWidth: 3, color: "#c0392b", fill: "rgba(200,50,40,0.16)" }); SketchDrawer.line(ctx, player.x - 20, player.y - 34, player.x - 20 + 40 * Math.max(0, player.stats.hp) / player.stats.maxHp, player.y - 34, 551, 0.4, 5, "#c0392b"); }
                 if (this.id === "holyDefense") SketchDrawer.circle(ctx, player.x, player.y, player.radius + 17, { seed: 460 + boilSeed, wobble: 1.8, strokeWidth: 3, color: "#d9a726", fill: "rgba(255,240,170,0.28)" });
@@ -2113,156 +2157,97 @@
             { id: "warrior", name: "Warrior", role: "Melee", price: 0, abilityDef: { id: "swordSpin", name: "Sword Spin", manaCost: 30, cooldown: 12, duration: 4 }, desc: "Sword Spin: 4s AoE blade", stats: { maxHp: 150, maxMana: 90, manaRegen: 4.5, moveSpeed: 240, damageReduction: 0.18, lifesteal: 0.02, attackDamage: 30, abilityDamage: 38 }, accent: "#4a657d", fill: "#e6ecf0" },
             { id: "archer", name: "Archer", role: "Ranged", price: 250, abilityDef: { id: "arrowBurst", name: "Arrow Burst", manaCost: 25, cooldown: 9, duration: 0 }, desc: "Arrow Burst: 8-way volley", stats: { maxHp: 95, maxMana: 105, manaRegen: 5.5, moveSpeed: 260, damageReduction: 0.04, lifesteal: 0.01, attackDamage: 26, abilityDamage: 36 }, accent: "#3d5e39", fill: "#e7f0e6" },
             { id: "beastman", name: "Beastman", role: "Melee", price: 400, abilityDef: { id: "woundHeal", name: "Wound Heal", manaCost: 25, cooldown: 15, duration: 0 }, desc: "Wound Heal: restore HP", stats: { maxHp: 140, maxMana: 95, manaRegen: 4.8, moveSpeed: 255, damageReduction: 0.1, lifesteal: 0.05, attackDamage: 29, abilityDamage: 40 }, accent: "#6e4b30", fill: "#f0e8df" },
-            { id: "assassin", name: "Assassin", role: "Melee", price: 600, abilityDef: { id: "quickDash", name: "Quick Dash", manaCost: 15, cooldown: 4, duration: 0.15 }, desc: "Quick Dash: fast burst", stats: { maxHp: 110, maxMana: 100, manaRegen: 6, moveSpeed: 290, damageReduction: 0.08, lifesteal: 0.035, attackDamage: 32, abilityDamage: 35 }, accent: "#3d314a", fill: "#ebe6f0" },
-            { id: "alchemist", name: "Alchemist", role: "Ranged", price: 850, abilityDef: { id: "potionRush", name: "Potion Rush", manaCost: 30, cooldown: 26, duration: 12 }, desc: "Potion Rush: 2x speed 12s", stats: { maxHp: 100, maxMana: 115, manaRegen: 5.8, moveSpeed: 255, damageReduction: 0.06, lifesteal: 0.015, attackDamage: 24, abilityDamage: 42 }, accent: "#387059", fill: "#e6f2ed" },
+            { id: "assassin", name: "Assassin", role: "Melee", price: 600, abilityDef: { id: "quickDash", name: "Quick Dash", manaCost: 15, cooldown: 4, duration: 0.15 }, desc: "Dash that causes Bleed", stats: { maxHp: 110, maxMana: 100, manaRegen: 6, moveSpeed: 290, damageReduction: 0.08, lifesteal: 0.035, attackDamage: 32, abilityDamage: 35 }, accent: "#3d314a", fill: "#ebe6f0" },
+            { id: "alchemist", name: "Alchemist", role: "Ranged", price: 850, abilityDef: { id: "potionRush", name: "Potion Rush", manaCost: 30, cooldown: 26, duration: 12 }, desc: "Speed + toxic trail", stats: { maxHp: 100, maxMana: 115, manaRegen: 5.8, moveSpeed: 255, damageReduction: 0.06, lifesteal: 0.015, attackDamage: 24, abilityDamage: 42 }, accent: "#387059", fill: "#e6f2ed" },
             { id: "mage", name: "Mage", role: "Ranged", price: 1100, abilityDef: { id: "elementalOrbit", name: "Elemental Orbit", manaCost: 35, cooldown: 18, duration: 8 }, desc: "Elemental Orbit: 4 orbs", stats: { maxHp: 88, maxMana: 135, manaRegen: 7, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.01, attackDamage: 23, abilityDamage: 50 }, accent: "#2e548a", fill: "#e6edf7" },{ id: "paladin", name: "Paladin", role: "Melee", price: 1400, abilityDef: { id: "holyDefense", name: "Holy Defense", manaCost: 30, cooldown: 16, duration: 3 }, desc: "Holy Defense: invulnerable 3s", stats: { maxHp: 160, maxMana: 95, manaRegen: 5, moveSpeed: 225, damageReduction: 0.16, lifesteal: 0.01, attackDamage: 28, abilityDamage: 40 }, accent: "#a87b12", fill: "#fbf0d1" },{ id: "monk", name: "Monk", role: "Melee", price: 1700, abilityDef: { id: "disciplinedStrike", name: "Disciplined Strike", manaCost: 30, cooldown: 18, duration: 6 }, desc: "6x attack speed 6s", stats: { maxHp: 115, maxMana: 100, manaRegen: 5, moveSpeed: 265, damageReduction: 0.08, lifesteal: 0.01, attackDamage: 20, abilityDamage: 36 }, accent: "#b5561f", fill: "#f8e8dc" },{ id: "hexer", name: "Hexer", role: "Ranged", price: 2000, abilityDef: { id: "hexParalysis", name: "Hex Paralysis", manaCost: 40, cooldown: 22, duration: 0 }, desc: "Stuns visible foes 6s", stats: { maxHp: 90, maxMana: 130, manaRegen: 5, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.01, attackDamage: 24, abilityDamage: 45 }, accent: "#6b3f86", fill: "#eee5f4" },
             { id: "cleric", name: "Cleric", role: "Ranged", price: 2300, abilityDef: { id: "holySmite", name: "Holy Smite", manaCost: 35, cooldown: 12, duration: 0 }, desc: "3 holy blasts", stats: { maxHp: 100, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.06, lifesteal: 0.01, attackDamage: 23, abilityDamage: 50 }, accent: "#b8860b", fill: "#fbf3d6" },
-            { id: "necromancer", name: "Necromancer", role: "Ranged", price: 2600, abilityDef: { id: "undeadSummon", name: "Undead Summon", manaCost: 35, cooldown: 14, duration: 0 }, desc: "Raise a zombie", stats: { maxHp: 95, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.04, lifesteal: 0.01, attackDamage: 23, abilityDamage: 46 }, accent: "#3f7d46", fill: "#e5f2e4" },
+            { id: "necromancer", name: "Necromancer", role: "Ranged", price: 2600, abilityDef: { id: "undeadSummon", name: "Resurrection", manaCost: 35, cooldown: 14, duration: 0 }, desc: "Raise the slain", stats: { maxHp: 95, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.04, lifesteal: 0.01, attackDamage: 23, abilityDamage: 46 }, accent: "#3f7d46", fill: "#e5f2e4" },
             { id: "berserker", name: "Berserker", role: "Melee", price: 3000, abilityDef: { id: "warWrath", name: "War Wrath", manaCost: 30, cooldown: 20, duration: 6 }, desc: "Rage, can't die", stats: { maxHp: 145, maxMana: 90, manaRegen: 5.5, moveSpeed: 250, damageReduction: 0.1, lifesteal: 0.01, attackDamage: 32, abilityDamage: 36 }, accent: "#a52a22", fill: "#f8e3df" }
         ];
 
+        function sketchKit(ctx, r, seed, fill) {
+            const ink = "#1a1a1a", D = SketchDrawer; let n = 0;
+            const P = (pts, c, w = 1.8) => D.poly(ctx, pts.map(p => [p[0] * r, p[1] * r]), { seed: seed + n++, wobble: 0.6, strokeWidth: w, color: ink, fill: c && (fill || c) });
+            const E = (x, y, a, b, c, w) => P([...Array(12)].map((_, i) => [x + Math.cos(i * Math.PI / 6) * a, y + Math.sin(i * Math.PI / 6) * b]), c, w);
+            const L = (x, y, u, v, w = 2.4, c = ink) => D.line(ctx, x * r, y * r, u * r, v * r, seed + n++, 0.5, w, c);
+            const both = g => { g(-1); g(1); };
+            const eyes = (x, y, c = ink) => both(s => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * r, s * y * r, Math.max(1.3, r * 0.09), 0, 7); ctx.fill(); });
+            const shadow = () => { ctx.fillStyle = "rgba(35,32,28,0.17)"; ctx.beginPath(); ctx.ellipse(0, r * 0.3, r, r * 0.8, 0, 0, 7); ctx.fill(); };
+            return { P, E, L, both, eyes, shadow };
+        }
+
         function drawCharacterSprite(ctx, c, x, y, r, angle = 0, bob = 0, stride = 0, seed = 60, fill = null) {
-            if (!["paladin","monk","hexer","cleric","necromancer","berserker"].includes(c.id)) return drawBaseSprite(ctx, c, x, y, r, angle, bob, stride, seed, fill);
-            const o = "#1a1a1a", P = (p, f, s) => SketchDrawer.poly(ctx, p.map(q => [q[0]*r, q[1]*r]), { seed: seed+s, strokeWidth: 2, color: o, fill: fill || f }), O = (X, Y, R, f, s) => SketchDrawer.circle(ctx, X*r, Y*r, R*r, { seed: seed+s, strokeWidth: 2, color: o, fill: fill || f }), L = (a, b, d, e, w, col, s) => SketchDrawer.line(ctx, a*r, b*r, d*r, e*r, seed+s, .8, w, col);
-            ctx.save(); ctx.translate(x, y + bob); ctx.rotate(angle);
-            if (c.id === "paladin") {
-                O(0,0,.82,"#c5ced6",1); O(-.1,-.8,.34,"#9aa8b5",2); O(-.1,.8,.34,"#9aa8b5",3);
-                L(.2,.75,1.35,.75,4,"#5c3c24",4); P([[1.2,.45],[1.65,.45],[1.65,1.05],[1.2,1.05]],"#8a96a3",5);
-                P([[.45,-1.05],[1.05,-.9],[1,-.45],[.7,-.2],[.4,-.55]],"#f4e2a1",6); L(.72,-.95,.72,-.35,2.5,"#a87b12",7); L(.5,-.7,.95,-.7,2.5,"#a87b12",8);
-                O(.12,0,.45,"#e6ecf0",9); SketchDrawer.circle(ctx, -.15*r, 0, .72*r, { seed: seed+10, strokeWidth: 2.2, color: "#d9a726" });
-            } else if (c.id === "monk") {
-                O(0,0,.68,"#d9823b",1); L(-.5,-.55,.45,.55,5,"#8f2c23",2); O(.6,-.62,.27,"#efe3cc",3); O(.75,.56,.27,"#efe3cc",4); O(.15,0,.45,"#e8c09a",5);
-                for (let i = 0; i < 6; i++) O(-.45+Math.sin(i)*.08,-.5+i*.2,.1,"#5c3c24",6+i);
-            } else if (c.id === "hexer") {
-                P([[.55,-.75],[-.5,-.85],[-1.25,0],[-.5,.85],[.55,.75]],"#45305c",1); O(.05,0,.52,"#2f5138",2); O(.25,-.16,.09,"#9df27c",3); O(.25,.16,.09,"#9df27c",4);
-                L(-.2,.9,1.15,.78,3.5,"#4a3320",5); L(1.15,.78,1.45,.5,3,"#4a3320",6); O(1.45,.42,.2,"#b06ad0",7); O(.8,-1.05,.14,"#7ed68e",8);
-            } else if (c.id === "cleric") {
-                P([[.5,-.7],[-1.15,-.8],[-1.15,.8],[.5,.7]],"#f3ead2",1); O(.1,0,.45,"#e8c09a",2); P([[-.2,-.42],[.45,0],[-.2,.42]],"#d9a726",3);
-                L(-.2,.85,1.25,.85,3.5,"#7a5812",4); L(1.3,.55,1.3,1.15,3.5,"#d9a726",5); L(1.05,.85,1.6,.85,3.5,"#d9a726",6); O(.6,-.8,.22,"#fff3a8",7);
-            } else if (c.id === "necromancer") {
-                P([[.6,-.65],[-.6,-1],[-1.3,-.3],[-.9,0],[-1.3,.45],[-.6,.95],[.6,.65]],"#2b2b30",1); O(.1,0,.46,"#3a3a42",2); O(.3,-.17,.09,"#8cff7a",3); O(.3,.17,.09,"#8cff7a",4);
-                O(-.15,-.72,.27,"#e8e2cf",5); L(-.2,.9,1.3,.9,4,"#d8d0b8",6); O(1.45,.9,.24,"#e8e2cf",7); O(1.5,.83,.07,"#3f7d46",8);
-            } else if (c.id === "berserker") {
-                O(-.1,0,.8,"#8a5a38",1); O(.1,-.72,.33,"#c98b66",2); O(.1,.72,.33,"#c98b66",3); O(.22,0,.45,"#d69a74",4); L(.4,-.3,.55,.25,3.5,"#a52a22",5);
-                for (const [s, n] of [[-1,6],[1,9]]) { L(.15,.8*s,1.35,.95*s,3.5,"#4a3320",n); P([[1,.95*s],[1.55,.6*s],[1.6,1.35*s]],"#aab4bd",n+1); }
+            const { P, E, L, both, eyes, shadow } = sketchKit(ctx, r, seed, fill), id = c.id, k = stride / r, skin = "#e8c09a";
+            ctx.save(); ctx.translate(x, y + bob); shadow(); ctx.rotate(angle);
+            const body = (cloth, wide = 0.66, hand = skin) => {
+                both(s => E(s * k, s * 0.38, 0.3, 0.2, "#4a382b"));
+                E(-0.08, 0, 0.46, wide, cloth, 2.2);
+                both(s => { E(0.14, s * wide, 0.29, 0.2, cloth); E(0.5 - s * k, s * (wide - 0.02), 0.18, 0.17, hand); });
+            };
+            const head = (col = skin, a = 0.45) => E(0.1, 0, a, a, col, 2.1);
+            const cape = (col, len = 1.2) => P([[0.05, -0.55], [-len, -0.65 - k], [-len + 0.2, 0], [-len, 0.65 - k], [0.05, 0.55]], col, 2);
+            const hood = col => { head(col, 0.5); E(0.3, 0, 0.27, 0.3, skin, 1.3); P([[-0.3, -0.18], [-0.75, 0], [-0.3, 0.18]], col); eyes(0.42, 0.12); };
+            const blade = (s, x0, len) => { L(x0 - 0.2, s * 0.7, x0, s * 0.7, 3.5, "#5c3c24"); P([[x0, s * 0.57], [x0 + len, s * 0.66], [x0 + len + 0.2, s * 0.72], [x0 + len, s * 0.8], [x0, s * 0.84]], "#d4d9de", 1.4); L(x0, s * 0.45, x0, s * 0.96, 3, "#a87b12"); };
+
+            if (id === "warrior") {
+                cape("#8f2c23"); body("#6e7d8c"); blade(1, 0.62, 0.95);
+                E(0.45, -0.82, 0.3, 0.52, "#b8863b", 2.2); E(0.5, -0.82, 0.1, 0.16, "#d4d9de", 1.2);
+                head("#9aa8b5", 0.47); L(-0.4, 0, 0.35, 0, 4.5, "#b83b32"); L(0.45, -0.2, 0.45, 0.2, 3);
+            } else if (id === "archer") {
+                cape("#3f6b3a", 0.95); body("#5d8a4a");
+                P([[-0.95, -0.55], [-0.25, -0.2], [-0.4, 0.05], [-1.1, -0.3]], "#8c6239"); both(s => L(-0.95, -0.43 + s * 0.08, -1.35, -0.6 + s * 0.12, 2.2, "#c95b4e"));
+                hood("#4c7a40");
+                L(0.5, -0.95, 1.05, -0.45, 3.4, "#7a4d28"); L(1.05, -0.45, 1.05, 0.45, 3.4, "#7a4d28"); L(1.05, 0.45, 0.5, 0.95, 3.4, "#7a4d28");
+                L(0.5, -0.95, 0.5, 0.95, 1); L(0.5, 0.25, 1.4, 0.25, 1.6, "#5c3c24"); P([[1.32, 0.13], [1.6, 0.25], [1.32, 0.37]], "#d4d9de", 1.2);
+            } else if (id === "beastman") {
+                L(-0.5, 0, -1.3, k * 3, 5, "#5c3c24"); body("#9a6b43", 0.76, "#7d5435");
+                both(s => [-0.1, 0, 0.1].forEach(o => L(0.62, s * 0.74 + o, 0.95, s * 0.72 + o * 1.5, 1.6, "#f2ede4")));
+                P([[-0.2, -0.55], [-0.75, -0.35], [-0.45, -0.15], [-0.8, 0.1], [-0.45, 0.2], [-0.7, 0.45], [-0.2, 0.55]], "#5c3c24");
+                head("#a8774c", 0.48); both(s => P([[0.05, s * 0.38], [-0.3, s * 0.82], [0.35, s * 0.4]], "#7d5435"));
+                E(0.52, 0, 0.22, 0.24, "#d8b48c", 1.3); E(0.7, 0, 0.08, 0.09, "#1a1a1a"); eyes(0.35, 0.22, "#d93829");
+            } else if (id === "assassin") {
+                both(s => P([[-0.1, s * 0.1], [-1.4, s * 0.45 + k * 2], [-1.2, s * 0.12], [-0.1, s * 0.3]], "#a52a22"));
+                body("#3b3548", 0.6); both(s => blade(s, 0.62, 0.45)); hood("#2b2635"); P([[0.42, -0.24], [0.6, 0], [0.42, 0.24]], "#a52a22", 1.2);
+            } else if (id === "alchemist") {
+                body("#8a7a4a"); E(-0.65, 0, 0.32, 0.46, "#7a5836", 2); both(s => E(-0.68, s * 0.24, 0.13, 0.13, s < 0 ? "#7ed68e" : "#d9a7eb", 1.2));
+                head("#c9772e", 0.46); E(0.35, 0, 0.2, 0.3, skin, 1.2); both(s => E(0.34, s * 0.16, 0.13, 0.13, "#8fd0ff", 1.6));
+                E(0.85, 0.7, 0.24, 0.24, "#7ed68e"); L(1.05, 0.7, 1.3, 0.7, 4, "#d4d9de");
+            } else if (id === "mage") {
+                cape("#284673", 1.15); body("#34578c");
+                L(-0.2, 0.75, 1.25, 0.72, 3.6, "#6e4a2a"); E(1.4, 0.72, 0.22, 0.22, "#8fd0ff");
+                E(0.05, 0, 0.68, 0.68, "#284673", 2.2); E(0.38, 0, 0.14, 0.26, skin, 1); E(0.02, 0, 0.42, 0.42, "#34578c");
+                P([[0.05, -0.32], [-0.95, 0.12], [0.05, 0.32]], "#34578c"); L(0.27, -0.33, 0.27, 0.33, 3, "#d9a726");
+            } else if (id === "paladin") {
+                cape("#e9dcae"); body("#c5ced6", 0.74); both(s => E(0.05, s * 0.72, 0.33, 0.28, "#9aa8b5"));
+                L(0.3, 0.75, 1.3, 0.72, 4, "#5c3c24"); P([[1.15, 0.45], [1.6, 0.45], [1.6, 1], [1.15, 1]], "#8a96a3");
+                P([[0.35, -1.15], [0.95, -1], [0.95, -0.55], [0.55, -0.35], [0.3, -0.65]], "#f4e2a1", 2.1); L(0.62, -1, 0.62, -0.55, 2.5, "#a87b12"); L(0.45, -0.82, 0.82, -0.82, 2.5, "#a87b12");
+                head("#e6ecf0", 0.46); L(0.45, -0.22, 0.45, 0.22, 3); E(0.05, 0, 0.66, 0.66, null, 1.4); L(-0.3, 0, 0.3, 0, 3.5, "#d9a726");
+            } else if (id === "monk") {
+                body("#d9823b"); L(-0.45, -0.55, 0.3, 0.55, 5, "#8f2c23"); head(); both(s => E(0.05, s * 0.43, 0.09, 0.1, skin, 1.1)); eyes(0.43, 0.15);
+                [-0.45, -0.25, 0, 0.25, 0.45].forEach(v => E(-0.45 + v * v, v, 0.11, 0.11, "#5c3c24", 1)); both(s => L(0.45, s * 0.52, 0.6, s * 0.75, 3, "#efe3cc"));
+            } else if (id === "hexer") {
+                cape("#45305c"); body("#5a3d74", 0.66, "#8fae7a");
+                L(-0.2, 0.75, 1.15, 0.7, 3.5, "#4a3320"); L(1.15, 0.7, 1.45, 0.42, 3, "#4a3320"); E(1.45, 0.35, 0.2, 0.2, "#b06ad0");
+                head("#45305c", 0.52); E(0.3, 0, 0.26, 0.3, "#2f5138", 1.3); eyes(0.4, 0.13, "#9df27c"); both(s => P([[0.05, s * 0.4], [0.5, s * 0.72], [0.3, s * 0.34]], "#efe3cc", 1.3));
+            } else if (id === "cleric") {
+                cape("#f3ead2", 1.1); body("#fbf5e4"); both(s => L(0.25, s * 0.45, -0.35, s * 0.3, 3.5, "#d9a726"));
+                L(-0.2, 0.75, 1.3, 0.72, 3.5, "#7a5812"); L(1.3, 0.45, 1.3, 1, 3.5, "#d9a726"); L(1.05, 0.72, 1.6, 0.72, 3.5, "#d9a726");
+                hood("#f3ead2"); E(0.02, 0, 0.67, 0.67, null, 1); L(-0.3, 0, 0.05, 0, 3, "#d9a726");
+            } else if (id === "necromancer") {
+                P([[0.1, -0.6], [-0.7, -0.95], [-1.3, -0.5], [-0.95, -0.2], [-1.35, 0.1], [-0.95, 0.35], [-1.2, 0.75], [0.1, 0.6]], "#2b2b30", 2);
+                body("#3a3a42", 0.66, "#e8e2cf"); E(-0.2, -0.68, 0.25, 0.24, "#e8e2cf"); E(-0.11, -0.7, 0.06, 0.06, "#1a1a1a");
+                L(-0.2, 0.75, 1.3, 0.72, 4, "#d8d0b8"); E(1.45, 0.72, 0.25, 0.23, "#e8e2cf"); eyes(1.53, 0.1, "#3f7d46");
+                head("#2b2b30", 0.5); E(0.3, 0, 0.25, 0.28, "#17171b", 1.2); eyes(0.4, 0.12, "#8cff7a");
+            } else {
+                body("#8a5a38", 0.8, "#d69a74"); both(s => E(0.1, s * 0.73, 0.33, 0.27, "#c98b66"));
+                both(s => { L(0.3, s * 0.78, 1.3, s * 0.92, 3.5, "#4a3320"); P([[1, s * 0.92], [1.5, s * 0.55], [1.65, s * 1], [1.5, s * 1.35]], "#aab4bd"); });
+                P([[-0.1, -0.45], [-0.85, -0.3], [-0.5, -0.05], [-0.9, 0.2], [-0.1, 0.45]], "#a52a22"); head("#d69a74");
+                L(-0.35, 0, 0.45, 0, 6, "#a52a22"); P([[0.42, -0.28], [0.72, -0.15], [0.55, 0], [0.72, 0.15], [0.42, 0.28]], "#a52a22", 1.2); eyes(0.4, 0.2, "#d93829");
             }
             ctx.restore();
         }
-        function drawBaseSprite(ctx, charDef, x, y, r, facingAngle = 0, bob = 0, stride = 0, seed = 60, fillOverride = null) {
-            ctx.save();
-            ctx.translate(x, y);
 
-            const id = charDef.id;
-            const outline = "#1a1a1a";
-            const sway = stride * 0.35;
-
-            ctx.save();
-            ctx.fillStyle = "rgba(35, 32, 28, 0.16)";
-            ctx.beginPath();
-            ctx.ellipse(0, r * 0.56, r * 0.88, r * 0.42, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-
-            ctx.rotate(facingAngle);
-
-            if (id === "warrior") {
-                SketchDrawer.poly(ctx, [[-r * 0.45, -r * 0.55], [-r * 1.15, -r * 0.35], [-r * 1.1, r * 0.35], [-r * 0.45, r * 0.55]], { seed: seed + 2, wobble: 0.7, strokeWidth: 2.1, color: outline, fill: "#8f2c23" });
-                SketchDrawer.circle(ctx, -r * 0.42, r * 0.56, r * 0.34, { seed: seed + 3, wobble: 0.6, segments: 10, strokeWidth: 2.0, color: outline, fill: "#6e7d8c" });
-            } else if (id === "assassin") {
-                SketchDrawer.poly(ctx, [[-r * 0.25, -r * 0.28], [-r * 1.38, -r * 0.52 + sway * 0.5], [-r * 1.25, r * 0.42 - sway * 0.5], [-r * 0.25, r * 0.28]], { seed: seed + 2, wobble: 1.0, strokeWidth: 2.0, color: outline, fill: "#3d314a" });
-            } else if (id === "beastman") {
-                SketchDrawer.line(ctx, -r * 0.55, 0, -r * 1.25, sway * 0.6, seed + 2, 1.0, 4.2, "#5c3c24");
-                SketchDrawer.circle(ctx, -r * 0.25, -r * 0.58 + stride * 0.35, r * 0.28, { seed: seed + 3, strokeWidth: 1.8, color: outline, fill: "#7d5435" });
-                SketchDrawer.circle(ctx, -r * 0.25, r * 0.58 - stride * 0.35, r * 0.28, { seed: seed + 4, strokeWidth: 1.8, color: outline, fill: "#7d5435" });
-            } else if (id === "archer") {
-                SketchDrawer.poly(ctx, [[-r * 0.85, -r * 0.52], [-r * 0.35, -r * 0.68], [-r * 0.25, -r * 0.22], [-r * 0.75, -r * 0.12]], { seed: seed + 2, wobble: 0.6, strokeWidth: 1.9, color: outline, fill: "#8c6239" });
-                SketchDrawer.line(ctx, -r * 0.78, -r * 0.5, -r * 1.22, -r * 0.72, seed + 3, 0.5, 2.0, "#dce8f2");
-                SketchDrawer.line(ctx, -r * 0.68, -r * 0.42, -r * 1.12, -r * 0.62, seed + 4, 0.5, 2.0, "#c95b4e");
-            } else if (id === "mage") {
-                SketchDrawer.circle(ctx, -r * 0.15, bob * 0.35, r * 0.96, { seed: seed + 2, wobble: 0.9, segments: 12, strokeWidth: 2.1, color: outline, fill: "#284673" });
-            } else if (id === "alchemist") {
-                SketchDrawer.rect(ctx, -r * 0.92, -r * 0.35, r * 0.45, r * 0.7, { seed: seed + 2, wobble: 0.6, strokeWidth: 1.9, color: outline, fill: "#7a5836" });
-            }
-
-            ctx.save();
-            ctx.translate(0, bob * 0.45);
-            if (id === "warrior") {
-                SketchDrawer.circle(ctx, 0, -r * 0.62, r * 0.36, { seed: seed + 6, wobble: 0.7, strokeWidth: 2.1, color: outline, fill: "#8999a8" });
-                SketchDrawer.circle(ctx, 0, r * 0.62, r * 0.36, { seed: seed + 7, wobble: 0.7, strokeWidth: 2.1, color: outline, fill: "#8999a8" });
-                SketchDrawer.circle(ctx, 0, 0, r * 0.76, { seed: seed + 8, wobble: 0.8, strokeWidth: 2.2, color: outline, fill: fillOverride || "#b8c4d0" });
-            } else if (id === "assassin") {
-                SketchDrawer.circle(ctx, 0, 0, r * 0.68, { seed: seed + 6, wobble: 0.8, strokeWidth: 2.1, color: outline, fill: fillOverride || "#4f435c" });
-            } else if (id === "beastman") {
-                SketchDrawer.circle(ctx, 0, 0, r * 0.86, { seed: seed + 6, wobble: 1.1, strokeWidth: 2.3, color: outline, fill: fillOverride || "#9c6b43" });
-                SketchDrawer.circle(ctx, 0, -r * 0.68, r * 0.32, { seed: seed + 7, strokeWidth: 2.0, color: outline, fill: "#b88458" });
-                SketchDrawer.circle(ctx, 0, r * 0.68, r * 0.32, { seed: seed + 8, strokeWidth: 2.0, color: outline, fill: "#b88458" });
-            } else if (id === "archer") {
-                SketchDrawer.circle(ctx, 0, 0, r * 0.72, { seed: seed + 6, wobble: 0.8, strokeWidth: 2.1, color: outline, fill: fillOverride || "#5c8256" });
-            } else if (id === "mage") {
-                SketchDrawer.circle(ctx, 0, 0, r * 0.74, { seed: seed + 6, wobble: 0.8, strokeWidth: 2.1, color: outline, fill: fillOverride || "#3b65a3" });
-            } else if (id === "alchemist") {
-                SketchDrawer.circle(ctx, 0, 0, r * 0.74, { seed: seed + 6, wobble: 0.8, strokeWidth: 2.1, color: outline, fill: fillOverride || "#5b967c" });
-                SketchDrawer.line(ctx, -r * 0.1, -r * 0.7, -r * 0.1, r * 0.7, seed + 9, 0.5, 2.6, "#d9c8ad");
-            }
-
-            if (id === "warrior") {
-                SketchDrawer.circle(ctx, r * 0.08, 0, r * 0.54, { seed: seed + 12, wobble: 0.7, strokeWidth: 2.2, color: outline, fill: fillOverride || "#cfd8e0" });
-                SketchDrawer.line(ctx, r * 0.25, -r * 0.26, r * 0.25, r * 0.26, seed + 13, 0.4, 3.0, outline);
-                SketchDrawer.line(ctx, -r * 0.1, 0, -r * 0.95, sway * 0.4, seed + 14, 0.8, 3.6, "#c94a3d");
-            } else if (id === "assassin") {
-                SketchDrawer.poly(ctx, [[-r * 0.65, -r * 0.52], [r * 0.72, 0], [-r * 0.65, r * 0.52]], { seed: seed + 12, wobble: 0.7, strokeWidth: 2.2, color: outline, fill: fillOverride || "#362c42" });
-                ctx.fillStyle = "#f2d680";
-                ctx.beginPath(); ctx.arc(r * 0.28, -r * 0.16, 2.2, 0, Math.PI * 2); ctx.arc(r * 0.28, r * 0.16, 2.2, 0, Math.PI * 2); ctx.fill();
-            } else if (id === "beastman") {
-                SketchDrawer.poly(ctx, [[-r * 0.15, -r * 0.58], [r * 0.22, -r * 0.95], [r * 0.35, -r * 0.45]], { seed: seed + 12, strokeWidth: 1.9, color: outline, fill: "#b88458" });
-                SketchDrawer.poly(ctx, [[-r * 0.15, r * 0.58], [r * 0.22, r * 0.95], [r * 0.35, r * 0.45]], { seed: seed + 13, strokeWidth: 1.9, color: outline, fill: "#b88458" });
-                SketchDrawer.poly(ctx, [[r * 0.15, -r * 0.38], [r * 0.95, 0], [r * 0.15, r * 0.38]], { seed: seed + 14, strokeWidth: 2.0, color: outline, fill: fillOverride || "#c49468" });
-                ctx.fillStyle = "#f2c94c";
-                ctx.beginPath(); ctx.arc(r * 0.32, -r * 0.18, 2.1, 0, Math.PI * 2); ctx.arc(r * 0.32, r * 0.18, 2.1, 0, Math.PI * 2); ctx.fill();
-            } else if (id === "archer") {
-                SketchDrawer.circle(ctx, r * 0.08, 0, r * 0.48, { seed: seed + 12, wobble: 0.7, strokeWidth: 2.0, color: outline, fill: fillOverride || "#f0dcc4" });
-                SketchDrawer.poly(ctx, [[-r * 0.52, -r * 0.46], [r * 0.38, -r * 0.28], [r * 0.38, r * 0.28], [-r * 0.52, r * 0.46]], { seed: seed + 13, strokeWidth: 1.9, color: outline, fill: "#4a7346" });
-                ctx.fillStyle = outline;
-                ctx.beginPath(); ctx.arc(r * 0.34, -r * 0.14, 1.8, 0, Math.PI * 2); ctx.arc(r * 0.34, r * 0.14, 1.8, 0, Math.PI * 2); ctx.fill();
-            } else if (id === "mage") {
-                SketchDrawer.circle(ctx, r * 0.08, 0, r * 0.46, { seed: seed + 12, wobble: 0.7, strokeWidth: 2.0, color: outline, fill: fillOverride || "#f2dec9" });
-                SketchDrawer.circle(ctx, 0, 0, r * 0.88, { seed: seed + 13, wobble: 0.9, segments: 14, strokeWidth: 2.1, color: outline, fill: "#2e548a" });
-                SketchDrawer.poly(ctx, [[-r * 0.45, -r * 0.45], [r * 0.95, 0], [-r * 0.45, r * 0.45]], { seed: seed + 14, strokeWidth: 1.9, color: outline, fill: "#4874b5" });
-            } else if (id === "alchemist") {
-                SketchDrawer.circle(ctx, r * 0.08, 0, r * 0.48, { seed: seed + 12, wobble: 0.7, strokeWidth: 2.0, color: outline, fill: fillOverride || "#f2dfc9" });
-                SketchDrawer.circle(ctx, r * 0.38, -r * 0.22, r * 0.2, { seed: seed + 13, strokeWidth: 1.8, color: outline, fill: "#9ee6b0" });
-                SketchDrawer.circle(ctx, r * 0.38, r * 0.22, r * 0.2, { seed: seed + 14, strokeWidth: 1.8, color: outline, fill: "#9ee6b0" });
-            }
-
-            if (id === "warrior") {
-                SketchDrawer.poly(ctx, [[r * 0.45, -r * 0.14], [r * 1.68, -r * 0.1], [r * 1.92, 0], [r * 1.68, r * 0.1], [r * 0.45, r * 0.14]], { seed: seed + 20, wobble: 0.5, strokeWidth: 2.0, color: outline, fill: "#e2e8ed" });
-                SketchDrawer.line(ctx, r * 0.52, -r * 0.38, r * 0.52, r * 0.38, seed + 21, 0.3, 3.2, "#8c6239");
-            } else if (id === "assassin") {
-                SketchDrawer.poly(ctx, [[r * 0.42, -r * 0.55], [r * 1.28, -r * 0.78], [r * 0.55, -r * 0.38]], { seed: seed + 20, strokeWidth: 1.8, color: outline, fill: "#d8dee3" });
-                SketchDrawer.poly(ctx, [[r * 0.42, r * 0.55], [r * 1.28, r * 0.78], [r * 0.55, r * 0.38]], { seed: seed + 21, strokeWidth: 1.8, color: outline, fill: "#d8dee3" });
-            } else if (id === "beastman") {
-                SketchDrawer.circle(ctx, r * 0.78, -r * 0.58 + stride * 0.25, r * 0.26, { seed: seed + 20, strokeWidth: 1.9, color: outline, fill: "#7d5435" });
-                SketchDrawer.circle(ctx, r * 0.78, r * 0.58 - stride * 0.25, r * 0.26, { seed: seed + 21, strokeWidth: 1.9, color: outline, fill: "#7d5435" });
-            } else if (id === "archer") {
-                ctx.save();
-                ctx.strokeStyle = "#5c3d24"; ctx.lineWidth = 2.6; ctx.beginPath();
-                ctx.arc(r * 0.45, 0, r * 0.85, -1.15, 1.15); ctx.stroke();
-                SketchDrawer.line(ctx, r * 0.78, -r * 0.76, r * 0.78, r * 0.76, seed + 20, 0.2, 1.1, outline);
-                SketchDrawer.line(ctx, r * 0.45, 0, r * 1.55, 0, seed + 21, 0.3, 2.0, "#8c6239");
-                ctx.restore();
-            } else if (id === "mage") {
-                SketchDrawer.line(ctx, r * 0.25, r * 0.52, r * 1.38, r * 0.38, seed + 20, 0.5, 2.8, "#5c3d24");
-                SketchDrawer.circle(ctx, r * 1.46, r * 0.38, r * 0.28, { seed: seed + 21, strokeWidth: 1.8, color: "#1d3557", fill: "#7bc2f5" });
-            } else if (id === "alchemist") {
-                SketchDrawer.circle(ctx, r * 1.12, r * 0.32, r * 0.34, { seed: seed + 20, strokeWidth: 1.9, color: outline, fill: "#7ed68e" });
-                SketchDrawer.rect(ctx, r * 0.98, -r * 0.08, r * 0.28, r * 0.2, { seed: seed + 21, strokeWidth: 1.5, color: outline, fill: "#b88c5a" });
-            }
-
-            ctx.restore();
-            ctx.restore();
-        }
-
-        /**
+/**
          * ============================================================================
          * 10. PLAYER CLASS
          * ============================================================================
@@ -2510,6 +2495,92 @@
         };
         const ENEMY_LIST = Object.values(ENEMY_TYPES);
 
+        // Top-down mobs, drawn facing +x in radius units
+        function drawMob(ctx, id, r, ang, t, flash, seed) {
+            const ink = "#1a1a1a", step = Math.sin(t) * 0.16, D = SketchDrawer;
+            let n = 0;
+            const P = (pts, fill, w = 1.8) => D.poly(ctx, pts.map(p => [p[0] * r, p[1] * r]), { seed: seed + n++, wobble: 0.7, strokeWidth: w, color: ink, fill: flash && fill ? "#fff" : fill });
+            const E = (x, y, a, b, fill, w) => P([...Array(12)].map((_, i) => [x + Math.cos(i * Math.PI / 6) * a, y + Math.sin(i * Math.PI / 6) * b]), fill, w);
+            const L = (x, y, u, v, w = 2.4, c = ink) => D.line(ctx, x * r, y * r, u * r, v * r, seed + n++, 0.6, w, c);
+            const both = f => { f(-1); f(1); };
+            const eyes = (x, y, c) => both(s => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * r, s * y * r, Math.max(1.5, r * 0.1), 0, 7); ctx.fill(); });
+            // feet, shoulders, arms, hands
+            const body = (skin, cloth, wide) => {
+                both(s => E(s * step, s * 0.42, 0.3, 0.2, "#4a382b"));
+                E(-0.08, 0, 0.5, wide, cloth, 2.2); L(-0.3, -0.3, -0.3, 0.3, 1, "rgba(0,0,0,0.35)");
+                both(s => { E(0.14, s * wide, 0.3, 0.2, cloth); E(0.5 - s * step, s * (wide - 0.04), 0.18, 0.17, skin); });
+            };
+            const head = (skin, x = 0.18, a = 0.45) => E(x, 0, a, a, skin, 2);
+            const ears = c => both(s => P([[0.1, s * 0.36], [-0.3, s * 1.05], [0.38, s * 0.36]], c));
+            const horns = c => both(s => P([[0.2, s * 0.3], [0.85, s * 0.68], [0.45, s * 0.14]], c));
+            const wings = (c, span) => both(s => { const f = span + step; P([[0.15, s * 0.3], [-0.05, s * f], [-0.45, s * f * 0.82], [-0.5, s * f * 0.55], [-0.85, s * f * 0.55], [-0.45, s * 0.25]], c); L(0.1, s * 0.32, -0.05, s * f, 1.5); });
+
+            ctx.rotate(ang);
+            if (id === "blueSlime" || id === "greenSlime") {
+                const c = id === "blueSlime" ? "#76b8e6" : "#7fd17b", q = step * 0.5;
+                E(-0.1, 0, 1 + q, 0.92 - q, c, 2.1); E(0.12, 0, 0.62, 0.62, null, 0.8);
+                E(-0.38, -0.36, 0.2, 0.12, "#e9f8ff", 0.6); eyes(0.45, 0.24, ink); L(0.7, -0.14, 0.7, 0.14, 1.6);
+            } else if (id === "wolf") {
+                L(-0.7, 0, -1.35, step * 2, 6, "#59524c");
+                both(s => { E(0.4 + s * step, s * 0.55, 0.25, 0.17, "#6e665e"); E(-0.55 - s * step, s * 0.52, 0.25, 0.17, "#6e665e"); });
+                E(-0.2, 0, 0.82, 0.48, "#8c837a", 2.1); L(-0.7, 0, 0.3, 0, 2, "#59524c");
+                E(0.62, 0, 0.42, 0.42, "#9a918a"); P([[0.82, -0.25], [1.32, 0], [0.82, 0.25]], "#b5aca3");
+                both(s => P([[0.5, s * 0.22], [0.3, s * 0.68], [0.78, s * 0.34]], "#6e665e")); eyes(0.82, 0.18, "#f2c94c"); E(1.26, 0, 0.09, 0.09, ink);
+            } else if (id === "bigSpider") {
+                both(s => [0.6, 0.2, -0.2, -0.6].forEach((x, i) => { const k = step * (i % 2 ? s : -s); L(x * 0.5, s * 0.25, x + k, s * 0.95, 2.6); L(x + k, s * 0.95, x * 1.8 + k, s * 1.25, 1.8); }));
+                E(-0.48, 0, 0.62, 0.55, "#524a46", 2.1); P([[-0.75, 0], [-0.45, -0.18], [-0.25, 0], [-0.45, 0.18]], "#c94a3d", 1);
+                E(0.3, 0, 0.45, 0.4, "#3b3532", 2.1); eyes(0.62, 0.14, "#ff5a48"); both(s => L(0.7, s * 0.1, 0.95, s * 0.2, 2));
+            } else if (id === "goblin" || id === "goblinShaman") {
+                const sh = id === "goblinShaman", skin = "#78ad63";
+                body(skin, sh ? "#8b5fa8" : "#8a6a45", 0.64); ears(skin); head(skin); eyes(0.46, 0.17, sh ? "#f2c94c" : "#d93829"); E(0.62, 0, 0.12, 0.09, skin, 1.2);
+                if (sh) { L(-0.2, 0.82, 1, 0.7, 3, "#5c3d24"); E(1.1, 0.69, 0.2, 0.2, "#d9a7eb"); both(s => P([[0, s * 0.2], [-0.55, s * 0.5], [-0.1, s * 0.4]], "#f2c94c")); }
+                else P([[0.55, 0.56], [1.3, 0.42], [1.05, 0.68], [0.55, 0.72]], "#c9ccd1");
+            } else if (id === "orc") {
+                body("#6c9152", "#6e5034", 0.8); both(s => E(-0.02, s * 0.74, 0.3, 0.26, "#8a8f96")); head("#6c9152", 0.2, 0.46);
+                both(s => P([[0.55, s * 0.14], [0.9, s * 0.3], [0.52, s * 0.3]], "#f2ede4", 1.2)); eyes(0.45, 0.17, "#d93829"); L(-0.15, 0, 0.3, 0, 4);
+                L(0.4, 0.8, 1.15, 0.6, 3.5, "#5c3d24"); P([[0.95, 0.35], [1.35, 0.3], [1.3, 0.95], [1, 0.8]], "#b9bec4");
+            } else if (id === "stoneGolem") {
+                both(s => E(s * step, s * 0.45, 0.32, 0.25, "#77716a"));
+                P([[-0.7, -0.55], [-0.2, -0.82], [0.4, -0.7], [0.5, 0], [0.4, 0.7], [-0.2, 0.82], [-0.7, 0.55]], "#9e9890", 2.4);
+                both(s => { E(0.15, s * 0.88, 0.38, 0.32, "#8c8780", 2.1); E(0.65 - s * step, s * 0.82, 0.3, 0.28, "#77716a", 2.1); });
+                P([[-0.05, -0.3], [0.45, -0.32], [0.65, 0], [0.45, 0.32], [-0.05, 0.3]], "#827c75"); eyes(0.45, 0.16, "#f29b38"); L(-0.6, -0.3, -0.2, 0.05, 1.3); L(-0.2, 0.05, -0.5, 0.4, 1.3); E(-0.4, -0.5, 0.18, 0.12, "#7d9a5c", 0.8);
+            } else if (id === "vampire") {
+                P([[0.2, -0.6], [-0.6, -0.95], [-1.25 - step, -0.5], [-0.95, 0], [-1.25 + step, 0.5], [-0.6, 0.95], [0.2, 0.6]], "#5e1928", 2.1);
+                body("#ede4dc", "#2b2430", 0.64); both(s => P([[-0.1, s * 0.25], [-0.25, s * 0.7], [0.4, s * 0.45]], "#8c2436"));
+                head("#ede4dc"); P([[0.3, -0.38], [-0.25, -0.3], [-0.3, 0], [-0.25, 0.3], [0.3, 0.38], [0.15, 0.1], [0.45, 0], [0.15, -0.1]], "#1f1a20", 1); eyes(0.5, 0.18, "#d93829");
+            } else if (id === "demon") {
+                wings("#6b1d1d", 1.5); L(-0.5, 0, -1.2, step * 2, 3, "#8c2d27"); P([[-1.1, step * 2 - 0.2], [-1.45, step * 2], [-1.1, step * 2 + 0.2]], "#381212");
+                body("#c4453b", "#a5362f", 0.68); head("#c4453b"); horns("#381212"); eyes(0.48, 0.17, "#f2c94c");
+            } else if (id === "dragon") {
+                wings("#9e372b", 1.5); L(-0.6, 0, -1.05, step, 8, "#a83e30"); L(-1.05, step, -1.45, -step, 4, "#a83e30");
+                both(s => { E(0.3 + s * step, s * 0.55, 0.25, 0.2, "#a83e30"); E(-0.5 - s * step, s * 0.55, 0.28, 0.22, "#a83e30"); });
+                E(-0.15, 0, 0.72, 0.5, "#c94a38", 2.4); [-0.55, -0.2, 0.15].forEach(x => P([[x - 0.14, -0.1], [x + 0.18, 0], [x - 0.14, 0.1]], "#e38b5b", 1));
+                E(0.55, 0, 0.3, 0.24, "#c94a38"); P([[0.65, -0.3], [1, -0.28], [1.38, -0.12], [1.38, 0.12], [1, 0.28], [0.65, 0.3]], "#d45a44", 2.1);
+                both(s => P([[0.72, s * 0.24], [0.25, s * 0.55], [0.9, s * 0.25]], "#f2ede4", 1.2)); eyes(0.92, 0.17, "#f2c94c");
+            } else if (id === "skeleton") {
+                both(s => { L(0, s * 0.3, s * step + 0.15, s * 0.4, 3, "#d8d0c0"); L(0, s * 0.55, 0.55, s * 0.6, 3.5, "#e6dfd3"); });
+                L(-0.1, -0.6, -0.1, 0.6, 4, "#e6dfd3"); [-0.35, 0.35].forEach(y => L(-0.4, y, 0.15, y, 2.5, "#e6dfd3"));
+                head("#f5f0e6", 0.15); eyes(0.42, 0.18, ink); L(0.58, -0.12, 0.58, 0.12, 1.2);
+                D.line(ctx, 0.55 * r, -0.9 * r, 0.95 * r, 0, seed, 0.5, 2.6, "#6e5034"); D.line(ctx, 0.95 * r, 0, 0.55 * r, 0.9 * r, seed, 0.5, 2.6, "#6e5034"); L(0.55, -0.9, 0.55, 0.9, 1);
+            } else if (id === "bandit") {
+                body("#c99872", "#6f5238", 0.66); E(-0.5, 0.28, 0.3, 0.3, "#8a6a45"); head("#4a382b", 0.16, 0.48);
+                P([[0.4, -0.36], [0.7, 0], [0.4, 0.36]], "#b83b32"); eyes(0.44, 0.16, "#fff"); P([[0.5, 0.54], [1.25, 0.6], [0.55, 0.72]], "#d4d7db", 1.4);
+            } else if (id === "scorpion") {
+                both(s => { [0.2, -0.15, -0.5].forEach(x => L(x, s * 0.35, x - 0.1 + step * s, s * 1.05, 2.2)); L(0.35, s * 0.35, 0.75, s * 0.75, 4, "#a87f30"); P([[0.65, s * 0.6], [1.35, s * 0.5], [1.05, s * 0.7], [1.3, s * 0.92], [0.7, s * 0.95]], "#c79a42"); });
+                E(-0.05, 0, 0.6, 0.45, "#c79a42", 2.1); [-0.3, 0, 0.25].forEach(x => L(x, -0.35, x, 0.35, 1)); eyes(0.42, 0.13, ink);
+                [[-0.65, 0, 0.23], [-1, 0.05, 0.2], [-1.12, -0.32, 0.18], [-0.9, -0.6, 0.17]].forEach(([x, y, a]) => E(x, y, a, a, "#b88a38")); P([[-0.85, -0.75], [-0.4, -0.55], [-0.82, -0.45]], "#c94a3d");
+            } else if (id === "witch") {
+                P([[0.3, -0.55], [-0.95, -0.75 - step], [-1.15, 0], [-0.95, 0.75 - step], [0.3, 0.55]], "#6d4580", 2);
+                L(-0.3, 0.72, 1.1, 0.62, 2.6, "#5c3d24"); E(1.15, 0.6, 0.17, 0.17, "#a8ff78"); both(s => E(0.48, s * 0.6, 0.17, 0.16, "#b9d49a"));
+                E(0.45, 0, 0.3, 0.32, "#b9d49a"); eyes(0.64, 0.13, "#2c6b42"); E(0, 0, 0.72, 0.72, "#5a3369", 2.1); P([[-0.35, -0.35], [-0.9, 0.05], [-0.2, 0.3], [0.1, 0]], "#70427f"); E(-0.02, 0, 0.42, 0.42, null, 2.5);
+            } else if (id === "hydra") {
+                L(-0.6, 0, -1.3, step * 2, 7, "#2c695d"); both(s => { E(0.15 + s * step, s * 0.75, 0.27, 0.21, "#2c695d"); E(-0.6 - s * step, s * 0.6, 0.27, 0.21, "#2c695d"); });
+                E(-0.3, 0, 0.66, 0.62, "#3a8777", 2.2);
+                [-1, 0, 1].forEach(h => { const x = h ? 0.65 : 0.95, y = h * 0.72 + Math.sin(t + h) * 0.1; L(0, h * 0.2, 0.4, y * 0.55, 7, "#2c695d"); L(0.4, y * 0.55, x, y, 6, "#2c695d"); P([[x - 0.2, y - 0.24], [x + 0.18, y - 0.22], [x + 0.42, y], [x + 0.18, y + 0.22], [x - 0.2, y + 0.24]], "#52b09c"); ctx.fillStyle = "#f2c94c"; ctx.fillRect((x + 0.05) * r, (y - 0.12) * r, 3, 3); ctx.fillRect((x + 0.05) * r, (y + 0.06) * r, 3, 3); });
+            }
+            ctx.rotate(-ang);
+        }
+
         class Enemy {
             constructor() {
                 this.active = false; this.def = ENEMY_TYPES.blueSlime;
@@ -2526,10 +2597,11 @@
                 this.contactDamage = Math.round(def.damage * (1 + (diffMult - 1) * 0.35));
                 this.xpValue = Math.round(def.xp * (1 + (diffMult - 1) * 0.25)); this.attackCooldown = 0; this.fireCooldown = 0.8 + Math.random() * 0.9;
                 this.stunTimer = 0; this.hexDot = 0; this.hitFlash = 0; this.wobblePhase = Math.random() * Math.PI * 2; this.seed = Math.random() * 1000;
-                this.poisonTimer = 0; this.slowTimer = 0;
+                this.poisonTimer = 0; this.slowTimer = 0; this.bleed = 0;
             }
             takeDamage(amount) {
                 if (this.stunTimer > 0) amount *= this.vuln;
+                amount = synergyHit(this, amount);
                 if (Enemy.exec && (this.stunTimer > 0 || this.hp < this.maxHp * 0.3)) amount *= 1 + Enemy.exec;
                 this.hp -= amount; this.hitFlash = 0.11;
                 if (this.hp <= 0) { this.active = false; return true; }
@@ -2539,13 +2611,15 @@
                 if (!this.active) return;
                 if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
                 if (this.attackCooldown > 0) this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-                if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt);
+                if (this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt / Enemy.dur);
                 if (this.poisonTimer > 0) {
-                    this.poisonTimer = Math.max(0, this.poisonTimer - dt);
+                    this.poisonTimer = Math.max(0, this.poisonTimer - dt / Enemy.dur);
                     if (this.takeDamage((this.poisonDps || 12) * dt)) { if (onKill) onKill(this); return; }
                 }
                 if (this.stunTimer > 0) {
-                    this.stunTimer -= dt;
+                    this.stunTimer -= dt / Enemy.dur;
+                    const sh = Enemy.g && Enemy.g.player.ability.getStacks("hx_sha");
+                    if (this.stunTimer <= 0 && sh && this.takeDamage(Enemy.g.player.stats.abilityDamage * 0.6 * sh)) { if (onKill) onKill(this); return; }
                     if (this.stunTimer <= 0 && this.hexDot > 0) { this.poisonTimer = 3; this.poisonDps = this.hexDot; }
                     return;
                 }
@@ -2553,6 +2627,7 @@
                 this.wobblePhase += dt * (effSpeed * 0.075);
                 const dx = player.x - this.x, dy = player.y - this.y, dist = Math.hypot(dx, dy) || 1;
                 const nx = dx / dist, ny = dy / dist;
+                this.face = Math.atan2(dy, dx);
 
                 if (this.def.role === "melee") { this.x += nx * effSpeed * dt; this.y += ny * effSpeed * dt; }
                 else {
@@ -2592,112 +2667,7 @@
                 ctx.ellipse(0, r * 0.55, r * 0.85, r * 0.38, 0, 0, Math.PI * 2);
                 ctx.fill();
 
-                ctx.translate(0, bob * 0.45);
-                const id = this.def.id, seed = this.seed + boilSeed;
-
-                if (id === "blueSlime" || id === "greenSlime") {
-                    const col = id === "blueSlime" ? "#2e5f85" : "#2f6b36";
-                    const fill = flash ? "#fff" : (id === "blueSlime" ? "#76b8e6" : "#7fd17b");
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.92, { seed, wobble: 1.2, segments: 12, strokeWidth: 2.1, color: outline, fill });
-                    ctx.fillStyle = "rgba(255,255,255,0.65)";
-                    ctx.beginPath(); ctx.ellipse(-r * 0.32, -r * 0.34, r * 0.22, r * 0.12, -0.5, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = col;
-                    ctx.beginPath(); ctx.arc(-r * 0.26, r * 0.05, 2.2, 0, Math.PI * 2); ctx.arc(r * 0.26, r * 0.05, 2.2, 0, Math.PI * 2); ctx.fill();
-                    ctx.beginPath(); ctx.arc(0, r * 0.24, r * 0.18, 0.15 * Math.PI, 0.85 * Math.PI); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
-                } else if (id === "wolf") {
-                    SketchDrawer.line(ctx, -r * 0.65, r * 0.1, -r * 1.35, -bob * 0.6, seed + 1, 0.9, 4.2, "#59524c");
-                    SketchDrawer.line(ctx, -r * 0.45, r * 0.2, -r * 0.55, r * 0.75, seed + 2, 0.4, 2.5, outline);
-                    SketchDrawer.line(ctx, r * 0.45, r * 0.2, r * 0.55, r * 0.75, seed + 3, 0.4, 2.5, outline);
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.82, { seed, wobble: 0.9, strokeWidth: 2.1, color: outline, fill: flash ? "#fff" : "#8c837a" });
-                    SketchDrawer.poly(ctx, [[-r * 0.45, -r * 0.55], [-r * 0.72, -r * 1.15], [-r * 0.12, -r * 0.72]], { seed: seed + 4, strokeWidth: 1.9, color: outline, fill: "#6e665e" });
-                    SketchDrawer.poly(ctx, [[r * 0.45, -r * 0.55], [r * 0.72, -r * 1.15], [r * 0.12, -r * 0.72]], { seed: seed + 5, strokeWidth: 1.9, color: outline, fill: "#6e665e" });
-                    SketchDrawer.poly(ctx, [[-r * 0.35, r * 0.1], [0, r * 0.98], [r * 0.35, r * 0.1]], { seed: seed + 6, strokeWidth: 1.8, color: outline, fill: "#b5aca3" });
-                    ctx.fillStyle = "#f2c94c"; ctx.beginPath(); ctx.arc(-r * 0.26, -r * 0.08, 2.0, 0, Math.PI * 2); ctx.arc(r * 0.26, -r * 0.08, 2.0, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "goblin" || id === "goblinShaman") {
-                    const isShaman = id === "goblinShaman";
-                    const fill = flash ? "#fff" : (isShaman ? "#9b72b5" : "#78ad63");
-                    SketchDrawer.poly(ctx, [[-r * 0.72, -r * 0.1], [-r * 1.48, -r * 0.52], [-r * 0.65, r * 0.28]], { seed: seed + 2, strokeWidth: 1.9, color: outline, fill });
-                    SketchDrawer.poly(ctx, [[r * 0.72, -r * 0.1], [r * 1.48, -r * 0.52], [r * 0.65, r * 0.28]], { seed: seed + 3, strokeWidth: 1.9, color: outline, fill });
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.82, { seed, wobble: 1.0, strokeWidth: 2.1, color: outline, fill });
-                    SketchDrawer.circle(ctx, 0, r * 0.12, r * 0.24, { seed: seed + 4, strokeWidth: 1.6, color: outline, fill });
-                    ctx.fillStyle = isShaman ? "#f2c94c" : "#d93829";
-                    ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.14, 2.1, 0, Math.PI * 2); ctx.arc(r * 0.28, -r * 0.14, 2.1, 0, Math.PI * 2); ctx.fill();
-                    if (isShaman) {
-                        SketchDrawer.line(ctx, r * 0.92, -r * 1.05, r * 0.92, r * 0.85, seed + 5, 0.7, 2.4, "#5c3d24");
-                        SketchDrawer.circle(ctx, r * 0.92, -r * 1.05, 5, { seed: seed + 6, strokeWidth: 1.6, color: outline, fill: "#d9a7eb" });
-                    } else {
-                        SketchDrawer.line(ctx, r * 0.65, r * 0.35, r * 1.25, -r * 0.35, seed + 5, 0.7, 2.8, "#6e5034");
-                    }
-                } else if (id === "bigSpider") {
-                    for (let i = -1.5; i <= 1.5; i += 1) {
-                        const ly = i * 5.2;
-                        SketchDrawer.line(ctx, -r * 0.45, ly, -r * 1.38, ly * 1.45 + bob * 0.4, seed + i * 2, 0.7, 2.0, outline);
-                        SketchDrawer.line(ctx, r * 0.45, ly, r * 1.38, ly * 1.45 - bob * 0.4, seed + i * 3, 0.7, 2.0, outline);
-                    }
-                    SketchDrawer.circle(ctx, 0, -r * 0.25, r * 0.72, { seed, wobble: 0.8, strokeWidth: 2.1, color: outline, fill: flash ? "#fff" : "#3b3532" });
-                    SketchDrawer.circle(ctx, 0, r * 0.45, r * 0.45, { seed: seed + 4, strokeWidth: 1.9, color: outline, fill: flash ? "#fff" : "#524a46" });
-                    ctx.fillStyle = "#d93829";
-                    ctx.beginPath(); ctx.arc(-r * 0.16, r * 0.48, 1.8, 0, Math.PI * 2); ctx.arc(r * 0.16, r * 0.48, 1.8, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "orc") {
-                    SketchDrawer.circle(ctx, -r * 0.78, -r * 0.35, r * 0.35, { seed: seed + 2, strokeWidth: 2.0, color: outline, fill: "#6e5034" });
-                    SketchDrawer.circle(ctx, r * 0.78, -r * 0.35, r * 0.35, { seed: seed + 3, strokeWidth: 2.0, color: outline, fill: "#6e5034" });
-                    SketchDrawer.rect(ctx, -r * 0.82, -r * 0.78, r * 1.64, r * 1.56, { seed, wobble: 1.0, strokeWidth: 2.3, color: outline, fill: flash ? "#fff" : "#6c9152" });
-                    SketchDrawer.poly(ctx, [[-r * 0.38, r * 0.45], [-r * 0.46, -r * 0.05], [-r * 0.22, r * 0.35]], { seed: seed + 4, strokeWidth: 1.6, color: outline, fill: "#f2ede4" });
-                    SketchDrawer.poly(ctx, [[r * 0.38, r * 0.45], [r * 0.46, -r * 0.05], [r * 0.22, r * 0.35]], { seed: seed + 5, strokeWidth: 1.6, color: outline, fill: "#f2ede4" });
-                    ctx.fillStyle = "#d93829"; ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.2, 2.2, 0, Math.PI * 2); ctx.arc(r * 0.28, -r * 0.2, 2.2, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "stoneGolem") {
-                    SketchDrawer.rect(ctx, -r * 1.15, -r * 0.25, r * 0.48, r * 0.65, { seed: seed + 2, strokeWidth: 2.0, color: outline, fill: "#8c8780" });
-                    SketchDrawer.rect(ctx, r * 0.67, -r * 0.25, r * 0.48, r * 0.65, { seed: seed + 3, strokeWidth: 2.0, color: outline, fill: "#8c8780" });
-                    SketchDrawer.rect(ctx, -r * 0.78, -r * 0.65, r * 1.56, r * 1.35, { seed, wobble: 1.1, strokeWidth: 2.4, color: outline, fill: flash ? "#fff" : "#9e9890" });
-                    SketchDrawer.rect(ctx, -r * 0.46, -r * 1.05, r * 0.92, r * 0.56, { seed: seed + 4, strokeWidth: 2.1, color: outline, fill: "#827c75" });
-                    ctx.fillStyle = "#f29b38"; ctx.beginPath(); ctx.arc(-r * 0.18, -r * 0.78, 2.2, 0, Math.PI * 2); ctx.arc(r * 0.18, -r * 0.78, 2.2, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "vampire") {
-                    SketchDrawer.poly(ctx, [[-r * 1.15, r * 0.55], [0, -r * 0.75], [r * 1.15, r * 0.55], [0, r * 0.95]], { seed: seed + 2, strokeWidth: 2.1, color: outline, fill: "#5e1928" });
-                    SketchDrawer.circle(ctx, 0, -r * 0.05, r * 0.65, { seed, wobble: 0.8, strokeWidth: 2.0, color: outline, fill: flash ? "#fff" : "#ede4dc" });
-                    ctx.fillStyle = "#d93829"; ctx.beginPath(); ctx.arc(-r * 0.24, -r * 0.12, 2.1, 0, Math.PI * 2); ctx.arc(r * 0.24, -r * 0.12, 2.1, 0, Math.PI * 2); ctx.fill();
-                    ctx.fillStyle = "#fff"; ctx.fillRect(-r * 0.2, r * 0.2, 3, 5); ctx.fillRect(r * 0.1, r * 0.2, 3, 5);
-                } else if (id === "demon") {
-                    SketchDrawer.poly(ctx, [[-r * 0.55, -r * 0.1], [-r * 1.48, -r * 0.85], [-r * 1.05, r * 0.35]], { seed: seed + 2, strokeWidth: 1.9, color: outline, fill: "#6b1d1d" });
-                    SketchDrawer.poly(ctx, [[r * 0.55, -r * 0.1], [r * 1.48, -r * 0.85], [r * 1.05, r * 0.35]], { seed: seed + 3, strokeWidth: 1.9, color: outline, fill: "#6b1d1d" });
-                    SketchDrawer.poly(ctx, [[-r * 0.35, -r * 0.55], [-r * 0.72, -r * 1.2], [-r * 0.12, -r * 0.72]], { seed: seed + 4, strokeWidth: 1.9, color: outline, fill: "#381212" });
-                    SketchDrawer.poly(ctx, [[r * 0.35, -r * 0.55], [r * 0.72, -r * 1.2], [r * 0.12, -r * 0.72]], { seed: seed + 5, strokeWidth: 1.9, color: outline, fill: "#381212" });
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.84, { seed, wobble: 1.1, strokeWidth: 2.3, color: outline, fill: flash ? "#fff" : "#c4453b" });
-                    ctx.fillStyle = "#f2c94c"; ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.1, 2.3, 0, Math.PI * 2); ctx.arc(r * 0.28, -r * 0.1, 2.3, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "dragon") {
-                    SketchDrawer.poly(ctx, [[-r * 0.55, -r * 0.1], [-r * 1.52, -r * 0.95], [-r * 1.15, r * 0.42]], { seed: seed + 2, strokeWidth: 2.0, color: outline, fill: "#9e372b" });
-                    SketchDrawer.poly(ctx, [[r * 0.55, -r * 0.1], [r * 1.52, -r * 0.95], [r * 1.15, r * 0.42]], { seed: seed + 3, strokeWidth: 2.0, color: outline, fill: "#9e372b" });
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.88, { seed, wobble: 1.1, strokeWidth: 2.4, color: outline, fill: flash ? "#fff" : "#c94a38" });
-                    SketchDrawer.poly(ctx, [[-r * 0.35, r * 0.15], [0, r * 1.05], [r * 0.35, r * 0.15]], { seed: seed + 4, strokeWidth: 1.9, color: outline, fill: "#e38b5b" });
-                    ctx.fillStyle = "#f2c94c"; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.15, 2.5, 0, Math.PI * 2); ctx.arc(r * 0.3, -r * 0.15, 2.5, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "skeleton") {
-                    SketchDrawer.circle(ctx, 0, -r * 0.22, r * 0.66, { seed, wobble: 0.8, strokeWidth: 2.0, color: outline, fill: flash ? "#fff" : "#f5f0e6" });
-                    SketchDrawer.rect(ctx, -r * 0.42, r * 0.38, r * 0.84, r * 0.52, { seed: seed + 2, strokeWidth: 1.8, color: outline, fill: "#e6dfd3" });
-                    ctx.fillStyle = outline;
-                    ctx.beginPath(); ctx.arc(-r * 0.24, -r * 0.24, 3.1, 0, Math.PI * 2); ctx.arc(r * 0.24, -r * 0.24, 3.1, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "bandit") {
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.8, { seed, wobble: 0.9, strokeWidth: 2.1, color: outline, fill: flash ? "#fff" : "#a87b56" });
-                    SketchDrawer.rect(ctx, -r * 0.78, -r * 0.62, r * 1.56, r * 0.46, { seed: seed + 2, strokeWidth: 1.9, color: outline, fill: "#4a382b" });
-                    SketchDrawer.rect(ctx, -r * 0.72, r * 0.16, r * 1.44, r * 0.42, { seed: seed + 3, strokeWidth: 1.8, color: outline, fill: "#b83b32" });
-                    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.04, 2.0, 0, Math.PI * 2); ctx.arc(r * 0.28, -r * 0.04, 2.0, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "scorpion") {
-                    SketchDrawer.line(ctx, -r * 0.55, -r * 0.35, -r * 1.15, -r * 0.88, seed + 2, 0.6, 2.6, outline);
-                    SketchDrawer.line(ctx, r * 0.55, -r * 0.35, r * 1.15, -r * 0.88, seed + 3, 0.6, 2.6, outline);
-                    SketchDrawer.circle(ctx, 0, 0, r * 0.74, { seed, wobble: 0.9, strokeWidth: 2.1, color: outline, fill: flash ? "#fff" : "#c79a42" });
-                    SketchDrawer.line(ctx, 0, -r * 0.65, r * 0.2, -r * 1.38, seed + 4, 0.8, 2.6, "#8c6220");
-                    ctx.fillStyle = "#c94a3d"; ctx.beginPath(); ctx.arc(r * 0.22, -r * 1.42, 3.4, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "witch") {
-                    SketchDrawer.circle(ctx, 0, r * 0.22, r * 0.68, { seed, wobble: 0.9, strokeWidth: 2.0, color: outline, fill: flash ? "#fff" : "#c9b3d4" });
-                    SketchDrawer.poly(ctx, [[-r * 1.18, -r * 0.15], [0, -r * 1.52], [r * 1.18, -r * 0.15]], { seed: seed + 2, strokeWidth: 2.1, color: outline, fill: "#5a3369" });
-                    ctx.fillStyle = "#a8ff78"; ctx.beginPath(); ctx.arc(-r * 0.24, r * 0.22, 2.2, 0, Math.PI * 2); ctx.arc(r * 0.24, r * 0.22, 2.2, 0, Math.PI * 2); ctx.fill();
-                } else if (id === "hydra") {
-                    SketchDrawer.circle(ctx, 0, r * 0.45, r * 0.72, { seed, wobble: 1.0, strokeWidth: 2.2, color: outline, fill: flash ? "#fff" : "#3a8777" });
-                    for (let h = -1; h <= 1; h++) {
-                        const hx = h * r * 0.68, hy = -r * 0.62 + Math.abs(h) * 4 + Math.sin(this.wobblePhase + h) * 2.2;
-                        SketchDrawer.line(ctx, h * r * 0.35, r * 0.2, hx, hy, seed + h + 2, 0.9, 4.2, "#2c695d");
-                        SketchDrawer.circle(ctx, hx, hy, r * 0.34, { seed: seed + h + 9, strokeWidth: 1.9, color: outline, fill: flash ? "#fff" : "#52b09c" });
-                        ctx.fillStyle = "#f2c94c"; ctx.beginPath(); ctx.arc(hx, hy, 2.0, 0, Math.PI * 2); ctx.fill();
-                    }
-                }
+                drawMob(ctx, this.def.id, r, this.face || 0, this.wobblePhase, flash, this.seed + boilSeed);
 
                 if (this.poisonTimer > 0) SketchDrawer.circle(ctx, r * 0.62, -r * 0.62, 3.8, { seed: 91, strokeWidth: 1.2, color: outline, fill: "#7ed68e" });
                 if (this.slowTimer > 0) SketchDrawer.circle(ctx, -r * 0.62, -r * 0.62, 3.8, { seed: 92, strokeWidth: 1.2, color: outline, fill: "#8fd0ff" });
@@ -2713,8 +2683,8 @@
 
         class EnemyPool {
             constructor(size = 90) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new Enemy()); }
-            countActive() { let c = 0; for (let i = 0; i < this.items.length; i++) if (this.items[i].active) c++; return c; }
-            spawn(x, y, def, diffMult) { for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (!e.active) { e.spawn(x, y, def, diffMult); return e; } } return null; }
+            countActive() { let c = 0; for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (e.active && !e.isBoss && !e.add) c++; } return c; }
+            spawn(x, y, def, diffMult) { for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (!e.active && !e.isBoss) { e.add = false; e.spawn(x, y, def, diffMult); return e; } } return null; }
             clear() { for (let i = 0; i < this.items.length; i++) this.items[i].active = false; }
         }
 
@@ -2888,15 +2858,15 @@
                 this.shopTabCompBtn = new SketchButton("COMPANIONS", () => { this.audio.playUi("tab"); this.shopTab = "companions"; this.shopScrollY = 0; }, { seed: 706 });
                 this.shopTabUpgBtn = new SketchButton("UPGRADES", () => { this.audio.playUi("tab"); this.shopTab = "upgrades"; this.shopScrollY = 0; }, { seed: 702 });
                 this.shopTabStatsBtn = new SketchButton("BEST RUN", () => { this.audio.playUi("tab"); this.shopTab = "stats"; this.shopScrollY = 0; }, { seed: 703 });
-                this.shopTabAchBtn = new SketchButton("ACHIEVEMENTS", () => { this.audio.playUi("tab"); this.shopTab = "achievements"; this.achScrollY = 0; }, { seed: 705 });
+                this.shopTabBestBtn = new SketchButton("BESTIARY", () => { this.audio.playUi("tab"); this.shopTab = "bestiary"; this.shopScrollY = 0; }, { seed: 705 });
                 this.shopBackBtn = new SketchButton("BACK", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 704 });
 
                 const filters = [
-                    { key: "all", label: "ALL (50)" },
-                    { key: "common", label: "COMMON (20)" },
-                    { key: "rare", label: "RARE (15)" },
-                    { key: "superRare", label: "S.RARE (10)" },
-                    { key: "legendary", label: "LEGEND (5)" }
+                    { key: "all", label: `ALL (${ACHIEVEMENTS.length})` },
+                    { key: "common", label: `COMMON (${ACHIEVEMENTS.filter(a => a.tier === "common").length})` },
+                    { key: "rare", label: `RARE (${ACHIEVEMENTS.filter(a => a.tier === "rare").length})` },
+                    { key: "superRare", label: `S.RARE (${ACHIEVEMENTS.filter(a => a.tier === "superRare").length})` },
+                    { key: "legendary", label: `LEGEND (${ACHIEVEMENTS.filter(a => a.tier === "legendary").length})` }
                 ];
                 this.achFilterBtns = filters.map((f, idx) => new SketchButton(f.label, () => {
                     this.audio.playUi("tab");
@@ -2946,7 +2916,7 @@
             onStateChanged(nextState) {
                 this.quitOverlayVisible = false; this.joystick.reset(); this.shopFeedbackTimer = 0;
                 if (nextState === GameStates.MENU || nextState === GameStates.CHAR_SELECT) this.audio.setTrack("menu");
-                else if (nextState === GameStates.SHOP) this.audio.setTrack("shop");
+                else if (nextState === GameStates.SHOP) this.audio.setTrack(this.shopTab === "achievements" ? "menu" : "shop");
                 else if (nextState === GameStates.PLAYING || nextState === GameStates.LEVEL_UP) this.audio.setTrack("battle");
                 else if (nextState === GameStates.GAME_OVER) this.audio.setTrack("gameover");
 
@@ -2968,6 +2938,7 @@
                 if (this.player.hasSkill("blessed") && Math.random() < 0.08) { const p = this.player.stats; p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.04 * p.healPower); }
                 if (this.player.characterDef.id === "monk") { s.monkKills = (s.monkKills || 0) + 1; if (this.player.ability.activeTimer > 0) s.flurry = (s.flurry || 0) + 1; }
                 s.killsByType[enemy.def.id] = (s.killsByType[enemy.def.id] || 0) + 1;
+                if (s.killsByType[enemy.def.id] === 1) this.saveManager.save();
                 if (abilitySource) {
                     s.abilityKills[abilitySource] = (s.abilityKills[abilitySource] || 0) + 1;
                 } else if (this.player.ability.id === "potionRush" && this.player.ability.activeTimer > 0) {
@@ -3010,6 +2981,7 @@
                 this.spawnTimer = 0.35; this.runTime = 0; this.difficultyMult = 1.0;
                 this.runKills = 0; this.runGold = 0; this.levelUpQueue = 0; this.levelUpCards = [];
                 this.runAbilityUpgradesSet.clear();
+                this.player.ability.clouds = [];
                 this.hurtVignette = 0;
             }
 
@@ -3031,7 +3003,17 @@
                     { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+1.2% Lifesteal`, abbr: "LS", desc: "Heal more on every hit.", apply: () => { this.player.stats.lifesteal = Math.min(0.12, this.player.stats.lifesteal + 0.012); } },
                     { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${4 + Math.floor(lv * 0.5)} Attack Dmg`, abbr: "AD", desc: "Increases weapon damage.", apply: () => { this.player.stats.attackDamage += 4 + Math.floor(lv * 0.5); } },
                     { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${6 + lv} Ability Dmg`, abbr: "AP", desc: "Scales ability damage & heal.", apply: () => { this.player.stats.abilityDamage += 6 + lv; } }
-                ].concat([["+12% Attack Speed","AS","Attack faster.","attackSpeed",.12,2.5],["+10% Field of View","FV","See more of the map.","fov",.1,1.5],["+15% Heal Power","HL","All healing is stronger.","healPower",.15,2.5],["+10 Shield Power","SH","Stored for future shields.","shieldPower",10,100]].filter(c => this.player.stats[c[3]] < c[5]).map(([name,abbr,desc,k,v,max]) => ({ typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply: () => { this.player.stats[k] = Math.min(max, this.player.stats[k] + v); } })));
+                ].concat([["+12% Attack Speed","AS","Attack faster.","attackSpeed",.12,2.5],["+10% Field of View","FV","See more of the map.","fov",.1,1.5],["+15% Heal Power","HL","All healing is stronger.","healPower",.15,2.5]].filter(c => this.player.stats[c[3]] < c[5]).map(([name,abbr,desc,k,v,max]) => ({ typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply: () => { this.player.stats[k] = Math.min(max, this.player.stats[k] + v); } })));
+                { const p = this.player.stats, n = 3 + Math.floor(lv * 0.35), m = 4 + Math.floor(lv * 0.6);
+                  const as = () => p.attackSpeed = Math.min(2.5, p.attackSpeed + 0.07), hp = () => p.healPower = Math.min(2.5, p.healPower + 0.09);
+                  for (const [name, abbr, desc, apply] of [
+                    ["Battle Trance", "BT", "+7% atk speed, +9% heal power.", () => { as(); hp(); }],
+                    ["Arcane Sight", "AS", `+6% view, +${m} ability dmg.`, () => { p.fov = Math.min(1.5, p.fov + 0.06); p.abilityDamage += m; }],
+                    ["Hexer's Focus", "HF", `+${m} ability dmg, +${8 + lv} mana, +0.5 regen.`, () => { p.abilityDamage += m; p.maxMana += 8 + lv; p.mana += 8 + lv; p.manaRegen += 0.5; }],
+                    ["Warlord's Grit", "WG", `+${n} attack dmg, +2% reduction.`, () => { p.attackDamage += n; p.damageReduction = Math.min(0.7, p.damageReduction + 0.02); }],
+                    ["Vital Siphon", "VS", "+0.7% lifesteal, +9% heal power.", () => { p.lifesteal = Math.min(0.12, p.lifesteal + 0.007); hp(); }],
+                    ["Swift Caster", "SC", "+7% atk speed, +3% move.", () => { as(); p.moveSpeed = Math.round(Math.max(p.moveSpeed, Math.min(360, p.moveSpeed * 1.03))); }]
+                  ]) pool.push({ color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply }); }
                 pool.forEach(c => c.typeLabel = "STAT ∞");
                 const taken = this.player.stacks;
                 for (const [id, name, abbr, desc, fn] of [
@@ -3054,6 +3036,7 @@
                             apply: () => {
                                 this.player.skills.add(sk.id);
                                 const p = this.player.stats; this.player.stacks[sk.id] = (this.player.stacks[sk.id] || 0) + 1;
+                                if (sk.id === "glass") { p.attackDamage *= 1.25; p.abilityDamage *= 1.25; p.maxHp = Math.round(p.maxHp * 0.85); p.hp = Math.min(p.hp, p.maxHp); }
                                 if (sk.id === "zealot") p.attackSpeed = Math.min(2.5, p.attackSpeed + 0.2);
                                 if (sk.id === "eagle") p.fov = Math.min(1.5, p.fov + 0.15);
                                 if (sk.id === "blessed") p.healPower = Math.min(2.5, p.healPower + 0.2);
@@ -3086,6 +3069,7 @@
                     })()
                     : this.makeStatUpgradeCard();
                 const cards = [cardA, cardB, cardC];
+                for (let i = 1; i < 3; i++) while (cards.slice(0, i).some(c => c.name === cards[i].name)) cards[i] = this.makeStatUpgradeCard();
                 for (let i = cards.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = cards[i]; cards[i] = cards[j]; cards[j] = t; }
                 return cards;
             }
@@ -3163,18 +3147,18 @@
 
                 const tabGap = 8;
                 const tabCount = 5;
-                const tabW = Math.max(76, Math.min(132, (gridW - tabGap * (tabCount - 1)) / tabCount)), tabH = 36;
+                const tabW = Math.max(70, Math.min(132, (gridW - tabGap * (tabCount - 1)) / tabCount)), tabH = 36;
                 const tabY = Math.max(52, this.safeInsets.top + 46);
                 const tabStartX = (w - (tabW * tabCount + tabGap * (tabCount - 1))) * 0.5;
                 this.shopTabCharsBtn.setBounds(tabStartX, tabY, tabW, tabH);
                 this.shopTabCompBtn.setBounds(tabStartX + (tabW + tabGap), tabY, tabW, tabH);
                 this.shopTabUpgBtn.setBounds(tabStartX + (tabW + tabGap) * 2, tabY, tabW, tabH);
                 this.shopTabStatsBtn.setBounds(tabStartX + (tabW + tabGap) * 3, tabY, tabW, tabH);
-                this.shopTabAchBtn.setBounds(tabStartX + (tabW + tabGap) * 4, tabY, tabW, tabH);
+                this.shopTabBestBtn.setBounds(tabStartX + (tabW + tabGap) * 4, tabY, tabW, tabH);
 
                 const fGap = 8;
                 const fW = Math.max(76, Math.min(126, (gridW - fGap * 4) / 5));
-                const fY = tabY + tabH + 10;
+                const fY = tabY;
                 const fStartX = (w - (fW * 5 + fGap * 4)) * 0.5;
                 this.achFilterBtns.forEach((btn, idx) => btn.setBounds(fStartX + idx * (fW + fGap), fY, fW, 28));
 
@@ -3189,7 +3173,7 @@
                 const availShopH = Math.max(140, shopBottom - shopTop);
 
                 const scGap = Math.max(8, Math.min(12, cardGap));
-                const scH = Math.max(70, Math.min(112, (availShopH - scGap) / 2));
+                const scH = Math.max(94, Math.min(150, (availShopH - scGap) / 2));
                 const chH = Math.min(112, (shopBottom - shopTop - scGap * (rows - 1)) / rows);
                 this.shopCardRects = CHARACTERS.map((_, i) => ({ x: gx + (i % cols) * (hw + cardGap), y: shopTop + Math.floor(i / cols) * (chH + scGap), w: hw, h: chH }));
                 this.shopCompRects = COMPANIONS.map((_, i) => ({ x: gx + (i % 3) * (cardW + cardGap), y: shopTop + Math.floor(i / 3) * (scH + scGap), w: cardW, h: scH }));
@@ -3230,15 +3214,57 @@
                 if (s === GameStates.MENU) return this.quitOverlayVisible ? [this.quitConfirmBtn, this.quitCancelBtn] : [...this.menuButtons, this.muteBtn];
                 if (s === GameStates.CHAR_SELECT) return [this.selectBackBtn, this.selectConfirmBtn];
                 if (s === GameStates.SHOP) {
-                    const base = [this.shopBackBtn, this.shopTabCharsBtn, this.shopTabCompBtn, this.shopTabUpgBtn, this.shopTabStatsBtn, this.shopTabAchBtn];
-                    return this.shopTab === "achievements" ? base.concat(this.achFilterBtns) : base;
+                    const base = [this.shopBackBtn, this.shopTabCharsBtn, this.shopTabCompBtn, this.shopTabUpgBtn, this.shopTabStatsBtn, this.shopTabBestBtn];
+                    return this.shopTab === "achievements" ? [this.shopBackBtn, ...this.achFilterBtns] : base;
                 }
                 if (s === GameStates.GAME_OVER) return [this.goPlayAgainBtn, this.goMenuBtn];
                 if (s === GameStates.LEVEL_UP) return [];
                 return [this.backBtn, this.muteBtn];
             }
 
+            drawBestiary(ctx, boil) {
+                const a = this.shopCompRects[0], z = this.shopCompRects[2], x = a.x, W = z.x + z.w - x, top = this.shopContentTop, H = this.shopContentBottom - top;
+                const st = this.saveManager.data.stats, kills = st.killsByType || {}, bk = Array.isArray(st.defeatedBosses) ? st.defeatedBosses : [];
+                const cols = Math.max(3, Math.floor(W / 125)), cw = (W - 12) / cols, ch = 92;
+                SketchDrawer.rect(ctx, x, top, W, H, { seed: 880, strokeWidth: 2, color: "#23201c", fill: "#fffdf8" });
+                ctx.save(); ctx.beginPath(); ctx.rect(x + 4, top + 4, W - 8, H - 8); ctx.clip();
+                let y = top + 18 - this.shopScrollY;
+                SketchDrawer.text(ctx, `Enemies: ${ENEMY_LIST.filter(e => kills[e.id]).length}/16 | Bosses: ${bk.length}/5`, x + W / 2, y, 13);
+                const section = (title, list) => {
+                    y += 24; SketchDrawer.text(ctx, title, x + 12, y, 13, "#23201c", "left"); y += 12;
+                    list.forEach((e, i) => {
+                        const px = x + 6 + (i % cols) * cw, py = y + Math.floor(i / cols) * ch, mx = px + cw / 2;
+                        SketchDrawer.rect(ctx, px + 3, py + 3, cw - 6, ch - 6, { seed: 890 + i, strokeWidth: 1.4, color: "#3d362f", fill: e.seen ? "#f4efe3" : "#e4ded1" });
+                        if (e.seen) { ctx.save(); e.draw(mx, py + 34); ctx.restore(); } else SketchDrawer.text(ctx, "?", mx, py + 34, 28, "#4f473e");
+                        SketchDrawer.text(ctx, e.seen ? e.name : "???", mx, py + 65, 10.5);
+                        SketchDrawer.text(ctx, e.seen ? e.tag : "Not defeated", mx, py + 78, 10.5, e.seen ? "#245c38" : "#4f473e", "center", "middle", false);
+                    });
+                    y += Math.ceil(list.length / cols) * ch;
+                };
+                section("ENEMIES", ENEMY_LIST.map(e => ({ seen: kills[e.id] > 0, name: e.name, tag: (e.role === "melee" ? "Melee" : "Ranged") + " \u2713", draw: (px, py) => { ctx.translate(px, py); drawMob(ctx, e.id, 17, Math.PI / 2, 0, false, 7); } })));
+                section("BOSSES", BOSSES.slice(0, 5).map((b, i) => ({ seen: bk.includes(i), name: b[0], tag: "Defeated \u2713", draw: (px, py) => Boss.prototype.render.call({ active: true, hz: [], k: i, radius: 14, seed: i * 9, wobblePhase: 0, hitFlash: 0, x: px, y: py }, ctx, 0) })));
+                this.bestMax = Math.max(0, y + this.shopScrollY + 8 - this.shopContentBottom);
+                this.shopScrollY = Math.min(this.shopScrollY, this.bestMax);
+                ctx.restore();
+            }
+
+            updateGas(dt) {
+                const a = this.player.ability;
+                if (!a.clouds || !a.clouds.length) return;
+                for (const c of a.clouds) c.t -= dt;
+                a.clouds = a.clouds.filter(c => c.t > 0);
+                if ((a.gasTick = (a.gasTick || 0) - dt) > 0) return;
+                a.gasTick = 0.25;
+                const dmg = this.player.stats.abilityDamage * 0.6 * (1 + a.getStacks("pr_gas") * 0.35) * 0.25;
+                for (const e of this.enemyPool.items) {
+                    if (!e.active || !a.clouds.some(c => Math.hypot(e.x - c.x, e.y - c.y) < 28 + e.radius)) continue;
+                    this.recordDamage(dmg); this.dmgNumbers.spawn(e.x, e.y, Math.max(1, Math.round(dmg)), "#2f7d32");
+                    if (e.takeDamage(dmg)) this.onEnemyKilled(e, "potionRush");
+                }
+            }
+
             getShopUpgradesMaxScroll() {
+                if (this.shopTab === "bestiary") return this.bestMax || 0;
                 if (this.shopUpgradeRects.length === 0) return 0;
                 const last = this.shopUpgradeRects[this.shopUpgradeRects.length - 1];
                 const contentBottom = last.y + last.h + 12;
@@ -3260,7 +3286,7 @@
                 this.canvas.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
                 this.canvas.addEventListener("wheel", (e) => {
                     if (this.stateMachine.current === GameStates.SHOP) {
-                        if (this.shopTab === "upgrades") {
+                        if ((this.shopTab === "upgrades" || this.shopTab === "bestiary")) {
                             const maxScroll = this.getShopUpgradesMaxScroll();
                             this.shopScrollY = Math.max(0, Math.min(maxScroll, this.shopScrollY + e.deltaY * 0.5));
                         } else if (this.shopTab === "achievements") {
@@ -3325,7 +3351,7 @@
                                     return;
                                 }
                             }
-                        } else if (this.shopTab === "upgrades") {
+                        } else if ((this.shopTab === "upgrades" || this.shopTab === "bestiary")) {
                             this.shopScrollDragging = true;
                             this.shopLastDragY = pt.y;
                             this.shopDragStartY = pt.y;
@@ -3366,7 +3392,7 @@
                     const pt = this.getCanvasPoint(e);
                     if (this.shopScrollDragging && this.stateMachine.current === GameStates.SHOP) {
                         const dy = pt.y - this.shopLastDragY; this.shopLastDragY = pt.y;
-                        if (this.shopTab === "upgrades") {
+                        if ((this.shopTab === "upgrades" || this.shopTab === "bestiary")) {
                             if (Math.abs(pt.y - this.shopDragStartY) > 6) this.shopDragMoved = true;
                             const maxScroll = this.getShopUpgradesMaxScroll();
                             this.shopScrollY = Math.max(0, Math.min(maxScroll, this.shopScrollY - dy));
@@ -3448,7 +3474,7 @@
                 for (let i = 0; i < enemies.length; i++) {
                     const e = enemies[i]; if (!e.active || e === exclude) continue;
                     const dx = e.x - (exclude ? exclude.x : this.player.x), dy = e.y - (exclude ? exclude.y : this.player.y);
-                    const dSq = dx * dx + dy * dy;
+                    const dSq = e.isBoss ? Math.max(0, Math.hypot(dx, dy) - e.radius) ** 2 : dx * dx + dy * dy;
                     if (dSq < bestDistSq) { bestDistSq = dSq; nearest = e; }
                 }
                 return nearest;
@@ -3526,9 +3552,16 @@
                     }
                 }
 
+                this.updateGas(dt);
                 const enemies = this.enemyPool.items;
                 for (let i = 0; i < enemies.length; i++) {
                     const e = enemies[i]; if (!e.active) continue;
+                    if (e.bleed > 0 && !(e.inv > 0)) {
+                        // share of max HP per second per stack; bosses bleed far slower
+                        e.hp -= e.maxHp * (e.isBoss ? 0.004 : 0.03) * e.bleed * dt;
+                        if (e.isBoss && !e.mini && e.ph < 3) e.hp = Math.max(e.hp, e.sys.max0 * (e.ph === 1 ? 0.66 : 0.33));
+                        if (e.hp <= 0) { e.active = false; this.onEnemyKilled(e, "quickDash"); continue; }
+                    }
                     e.update(dt, this.player, this.projectilePool, (dead) => this.onEnemyKilled(dead));
                     if (!e.active) continue;
 
@@ -3552,8 +3585,9 @@
                     if (dist < minDist) {
                         const nx = dist > 0.001 ? dx / dist : 1, ny = dist > 0.001 ? dy / dist : 0;
                         const overlap = minDist - dist;
-                        e.x += nx * overlap * 0.75; e.y += ny * overlap * 0.75;
-                        this.player.x -= nx * overlap * 0.25; this.player.y -= ny * overlap * 0.25;
+                        const f = e.isBoss ? 0.02 : 0.75;
+                        e.x += nx * overlap * f; e.y += ny * overlap * f;
+                        this.player.x -= nx * overlap * (1 - f); this.player.y -= ny * overlap * (1 - f);
                         if (e.attackCooldown <= 0) {
                             if (!(e.stunTimer > 0)) this.player.takeDamage(e.contactDamage, e, this);
                             if (e.def.lifesteal) e.hp = Math.min(e.maxHp, e.hp + e.contactDamage * e.def.lifesteal);
@@ -3619,7 +3653,7 @@
                                 }
                                 if (this.player.hasSkill("knockback")) {
                                     const d = Math.hypot(p.vx, p.vy) || 1;
-                                    e.x += (p.vx / d) * 14; e.y += (p.vy / d) * 14;
+                                    const kb = e.isBoss ? 1 : 14; e.x += (p.vx / d) * kb; e.y += (p.vy / d) * kb;
                                     this.audio.playCombat("knockback");
                                     this.particles.spawnLine(e.x - (p.vx / d) * 20, e.y - (p.vy / d) * 20, e.x, e.y, "#23201c", 0.14, 1.8);
                                 }
@@ -3734,16 +3768,16 @@
                 let slide = 0;
                 if (progress < 0.12) slide = (1 - progress / 0.12) * -80;
                 else if (progress > 0.85) slide = ((progress - 0.85) / 0.15) * -80;
-                const x = (this.width - tw) * 0.5, y = Math.max(12, this.safeInsets.top + 10) + slide;
+                const x = (this.width - tw) * 0.5, y = Math.max(12, this.safeInsets.top + 10) + slide + (this.boss && this.boss.on ? 56 : 0);
 
                 ctx.save();
                 ctx.fillStyle = "rgba(35,32,28,0.18)";
                 ctx.fillRect(x + 3, y + 4, tw, th);
                 SketchDrawer.rect(ctx, x, y, tw, th, { seed: 980 + boilSeed, strokeWidth: 2.2, color: t.border, fill: t.bg });
-                SketchDrawer.text(ctx, `★ ${t.tier} ACHIEVEMENT`, x + 14, y + 19, 11, t.color, "left");
+                SketchDrawer.text(ctx, t.reward ? `★ ${t.tier} ACHIEVEMENT` : `★ ${t.tier}`, x + 14, y + 19, 11, t.color, "left");
                 SketchDrawer.text(ctx, t.name, x + 14, y + 39, 14, "#23201c", "left");
-                SketchDrawer.drawCoin(ctx, x + tw - 54, y + th * 0.5, 9, 985);
-                SketchDrawer.text(ctx, `+${t.reward}`, x + tw - 40, y + th * 0.5 + 1, 13, "#7a5812", "left");
+                if (t.reward) { SketchDrawer.drawCoin(ctx, x + tw - 54, y + th * 0.5, 9, 985);
+                SketchDrawer.text(ctx, `+${t.reward}`, x + tw - 40, y + th * 0.5 + 1, 13, "#7a5812", "left"); }
                 ctx.restore();
             }
 
@@ -3809,7 +3843,7 @@
                     const cw = Math.min(w * 0.72, 380), ch = Math.min(h * 0.48, 210);
                     SketchDrawer.rect(ctx, (w - cw) * 0.5, (h - ch) * 0.5, cw, ch, { seed: 888 + boilSeed, strokeWidth: 2.5, color: "#23201c", fill: "#fbf7ef", doublePass: true });
                     SketchDrawer.text(ctx, "Exit Game?", w * 0.5, h * 0.42, 22, "#23201c");
-                    SketchDrawer.text(ctx, "Close the browser tab to quit.", w * 0.5, h * 0.49, 13, "#544c44", "center", "middle", false);
+                    SketchDrawer.text(ctx, "Close the browser tab to quit.", w * 0.5, h * 0.49, 13, "#3d362f", "center", "middle", false);
                     this.quitConfirmBtn.render(ctx, boilSeed); this.quitCancelBtn.render(ctx, boilSeed); ctx.restore();
                 }
             }
@@ -3849,22 +3883,26 @@
 
             renderShop(ctx, boilSeed) {
                 const w = this.width, h = this.height;
-                SketchDrawer.text(ctx, "SKETCH SHOP", w * 0.5, Math.max(22, this.safeInsets.top + 18), Math.max(18, Math.min(26, w * 0.032)), "#23201c");
+                const achScreen = this.shopTab === "achievements";
+                SketchDrawer.text(ctx, achScreen ? "ACHIEVEMENTS" : "SKETCH SHOP", w * 0.5, Math.max(22, this.safeInsets.top + 18), Math.max(18, Math.min(26, w * 0.032)), "#23201c");
                 const gx = w - Math.max(20, this.safeInsets.right + 16) - 102, gy = Math.max(12, this.safeInsets.top + 10);
                 SketchDrawer.rect(ctx, gx, gy, 102, 30, { seed: 915 + boilSeed, strokeWidth: 1.8, color: "#7a5812", fill: "#fbf2d6" });
                 SketchDrawer.drawCoin(ctx, gx + 16, gy + 15, 8, 916);
                 SketchDrawer.text(ctx, `${this.saveManager.data.gold}`, gx + 32, gy + 16, 14, "#5e430b", "left");
 
+                if (!achScreen) {
                 this.shopTabCharsBtn.fillColor = this.shopTab === "characters" ? "#e8d7b7" : "#fffdf8";
                 this.shopTabCompBtn.fillColor = this.shopTab === "companions" ? "#d5efe4" : "#fffdf8";
                 this.shopTabUpgBtn.fillColor = this.shopTab === "upgrades" ? "#e8d7b7" : "#fffdf8";
                 this.shopTabStatsBtn.fillColor = this.shopTab === "stats" ? "#e8d7b7" : "#fffdf8";
-                this.shopTabAchBtn.fillColor = this.shopTab === "achievements" ? "#fbf0d1" : "#fffdf8";
                 this.shopTabCharsBtn.render(ctx, boilSeed);
                 this.shopTabCompBtn.render(ctx, boilSeed);
                 this.shopTabUpgBtn.render(ctx, boilSeed);
                 this.shopTabStatsBtn.render(ctx, boilSeed);
-                this.shopTabAchBtn.render(ctx, boilSeed);
+                this.shopTabBestBtn.fillColor = this.shopTab === "bestiary" ? "#e8d7b7" : "#fffdf8";
+                this.shopTabBestBtn.render(ctx, boilSeed);
+                if (this.shopTab === "bestiary") this.drawBestiary(ctx, boilSeed);
+                }
 
                 if (this.shopTab === "characters") {
                     for (let i = 0; i < CHARACTERS.length; i++) {
@@ -3872,12 +3910,12 @@
                         SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, { seed: 600 + i * 17 + boilSeed, strokeWidth: 1.9, color: unlocked ? "#3d5e39" : "#23201c", fill: unlocked ? "#edf5eb" : "#fffdf8" });
                         drawCharacterSprite(ctx, c, r.x + r.w * 0.22, r.y + r.h * 0.36, Math.max(12, Math.min(18, r.h * 0.2)), 0, Math.sin(this.elapsed * 2.5 + i) * 1.2, 0, 620 + i * 7, unlocked ? null : "#ded7ca");
                         SketchDrawer.text(ctx, c.name, r.x + r.w * 0.42, r.y + r.h * 0.26, Math.max(11, Math.min(14, r.w * 0.08)), "#23201c", "left");
-                        SketchDrawer.text(ctx, c.role, r.x + r.w * 0.42, r.y + r.h * 0.46, Math.max(9.5, Math.min(11.5, r.w * 0.06)), "#544c44", "left", "middle", false);
+                        SketchDrawer.text(ctx, c.role, r.x + r.w * 0.42, r.y + r.h * 0.46, Math.max(9.5, Math.min(11.5, r.w * 0.06)), "#3d362f", "left", "middle", false);
                         if (unlocked) SketchDrawer.text(ctx, "OWNED", r.x + r.w * 0.5, r.y + r.h * 0.78, 12, "#2c6b42");
                         else {
                             SketchDrawer.rect(ctx, r.x + 12, r.y + r.h * 0.62, r.w - 24, r.h * 0.26, { seed: 650 + i, strokeWidth: 1.6, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
                             SketchDrawer.drawCoin(ctx, r.x + r.w * 0.5 - 24, r.y + r.h * 0.75, 6.5, 660 + i);
-                            SketchDrawer.text(ctx, `${c.price}`, r.x + r.w * 0.5 - 10, r.y + r.h * 0.755, 11.5, canAfford ? "#5e430b" : "#756d63", "left");
+                            SketchDrawer.text(ctx, `${c.price}`, r.x + r.w * 0.5 - 10, r.y + r.h * 0.755, 11.5, canAfford ? "#5e430b" : "#4f473e", "left");
                         }
                     }
                 } else if (this.shopTab === "companions") {
@@ -3887,21 +3925,21 @@
                         const equipped = this.saveManager.data.equippedCompanion === c.id;
                         const canAfford = this.saveManager.data.gold >= c.price;
                         SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, { seed: 680 + i * 17 + boilSeed, strokeWidth: equipped ? 2.6 : 1.9, color: equipped ? c.accent : (unlocked ? "#3d5e39" : "#23201c"), fill: equipped ? c.fill : (unlocked ? "#edf5eb" : "#fffdf8") });
-                        drawCompanionSprite(ctx, c.id, r.x + r.w * 0.2, r.y + r.h * 0.36, Math.max(11, Math.min(15, r.h * 0.17)), 0, Math.sin(this.elapsed * 3 + i) * 1.4, 700 + i * 11);
-                        SketchDrawer.text(ctx, c.name, r.x + r.w * 0.38, r.y + r.h * 0.24, Math.max(10.5, Math.min(13, r.w * 0.072)), "#23201c", "left");
-                        SketchDrawer.text(ctx, c.role, r.x + r.w * 0.38, r.y + r.h * 0.4, Math.max(9, Math.min(11, r.w * 0.056)), c.accent, "left", "middle", false);
-                        SketchDrawer.wrapText(ctx, c.desc, r.x + 10, r.y + r.h * 0.56, r.w - 20, 11, 9, "#544c44", "left", false, 1);
+                        drawCompanionSprite(ctx, c.id, r.x + r.w * 0.2, r.y + 20, 11, 0, Math.sin(this.elapsed * 3 + i) * 1.4, 700 + i * 11);
+                        SketchDrawer.text(ctx, c.name, r.x + r.w * 0.38, r.y + 13, Math.max(10.5, Math.min(13, r.w * 0.072)), "#23201c", "left");
+                        SketchDrawer.text(ctx, c.role, r.x + r.w * 0.38, r.y + 27, Math.max(9, Math.min(11, r.w * 0.056)), c.accent, "left", "middle", false);
+                        SketchDrawer.fitText(ctx, c.desc, r.x + 9, r.y + 37, r.w - 18, r.h - 66);
 
                         if (equipped) {
-                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h * 0.68, r.w - 24, r.h * 0.23, { seed: 710 + i, strokeWidth: 1.6, color: c.accent, fill: "#d5efe4" });
-                            SketchDrawer.text(ctx, "EQUIPPED", r.x + r.w * 0.5, r.y + r.h * 0.8, 10.5, c.accent);
+                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: c.accent, fill: "#d5efe4" });
+                            SketchDrawer.text(ctx, "EQUIPPED", r.x + r.w * 0.5, r.y + r.h - 15, 10.5, c.accent);
                         } else if (unlocked) {
-                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h * 0.68, r.w - 24, r.h * 0.23, { seed: 710 + i, strokeWidth: 1.6, color: "#3d5e39", fill: "#edf5eb" });
-                            SketchDrawer.text(ctx, "EQUIP", r.x + r.w * 0.5, r.y + r.h * 0.8, 10.5, "#2c6b42");
+                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: "#3d5e39", fill: "#edf5eb" });
+                            SketchDrawer.text(ctx, "EQUIP", r.x + r.w * 0.5, r.y + r.h - 15, 10.5, "#2c6b42");
                         } else {
-                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h * 0.68, r.w - 24, r.h * 0.23, { seed: 710 + i, strokeWidth: 1.6, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
-                            SketchDrawer.drawCoin(ctx, r.x + r.w * 0.5 - 24, r.y + r.h * 0.8, 6.2, 730 + i);
-                            SketchDrawer.text(ctx, `${c.price}`, r.x + r.w * 0.5 - 10, r.y + r.h * 0.805, 11, canAfford ? "#5e430b" : "#756d63", "left");
+                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
+                            SketchDrawer.drawCoin(ctx, r.x + r.w * 0.5 - 24, r.y + r.h - 15, 6.2, 730 + i);
+                            SketchDrawer.text(ctx, `${c.price}`, r.x + r.w * 0.5 - 10, r.y + r.h - 15, 11, canAfford ? "#5e430b" : "#4f473e", "left");
                         }
                     }
                 } else if (this.shopTab === "upgrades") {
@@ -3918,11 +3956,11 @@
                         SketchDrawer.rect(ctx, r.x + 8, ry + 8, 30, r.h - 16, { seed: 720 + i, strokeWidth: 1.5, color: "#2e548a", fill: "#e6edf7" });
                         SketchDrawer.text(ctx, u.abbr, r.x + 23, ry + r.h * 0.51, 12, "#2e548a");
                         SketchDrawer.text(ctx, `${u.name} (${lv}/${u.maxLevel})`, r.x + 46, ry + r.h * 0.36, 12, "#23201c", "left");
-                        SketchDrawer.text(ctx, u.desc, r.x + 46, ry + r.h * 0.68, 9.5, "#544c44", "left", "middle", false);
+                        SketchDrawer.text(ctx, u.desc, r.x + 46, ry + r.h * 0.68, 9.5, "#3d362f", "left", "middle", false);
                         if (maxed) SketchDrawer.text(ctx, "MAX", r.x + r.w - 30, ry + r.h * 0.51, 11.5, "#2c6b42");
                         else {
                             SketchDrawer.rect(ctx, r.x + r.w - 64, ry + 10, 56, r.h - 20, { seed: 740 + i, strokeWidth: 1.4, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
-                            SketchDrawer.text(ctx, `${cost}G`, r.x + r.w - 36, ry + r.h * 0.51, 11, canAfford ? "#5e430b" : "#756d63");
+                            SketchDrawer.text(ctx, `${cost}G`, r.x + r.w - 36, ry + r.h * 0.51, 11, canAfford ? "#5e430b" : "#4f473e");
                         }
                     }
                     ctx.restore();
@@ -3939,7 +3977,7 @@
                     ];
                     lines.forEach((ln, idx) => {
                         const ly = py + ph * 0.2 + idx * (ph * 0.2);
-                        SketchDrawer.text(ctx, ln[0], px + 34, ly, 15, "#544c44", "left", "middle", false);
+                        SketchDrawer.text(ctx, ln[0], px + 34, ly, 15, "#3d362f", "left", "middle", false);
                         SketchDrawer.text(ctx, ln[1], px + pw - 34, ly, 17, "#23201c", "right");
                     });
                 } else if (this.shopTab === "achievements") {
@@ -3952,7 +3990,7 @@
                     const s = this.saveManager.data.stats;
                     const d = this.saveManager.data;
                     const filtered = this.achFilter === "all" ? ACHIEVEMENTS : ACHIEVEMENTS.filter(a => a.tier === this.achFilter);
-                    const unlockedCount = d.unlockedAchievementIds.length;
+                    const unlockedCount = ACHIEVEMENTS.filter(a => d.unlockedAchievementIds.includes(a.id)).length;
                     const listTop = this.achFilterBtns[0].y + 36;
                     const listH = Math.max(80, this.shopContentBottom - listTop);
                     const padX = Math.max(24, Math.max(this.safeInsets.left, this.safeInsets.right) + 18);
@@ -4043,7 +4081,7 @@
                 ];
                 rows.forEach((row, i) => {
                     const ry = cy + 78 + i * 32;
-                    SketchDrawer.text(ctx, row[0], cx + 36, ry, 13.5, "#544c44", "left", "middle", false);
+                    SketchDrawer.text(ctx, row[0], cx + 36, ry, 13.5, "#3d362f", "left", "middle", false);
                     SketchDrawer.text(ctx, row[1], cx + cw - 36, ry, 15, i === 4 ? "#7a5812" : "#23201c", "right");
                 });
                 this.goPlayAgainBtn.render(ctx, boilSeed); this.goMenuBtn.render(ctx, boilSeed);
@@ -4057,12 +4095,22 @@
 
                 ctx.save(); ctx.scale(z, z); ctx.translate(halfW / z - this.camera.x, halfH / z - this.camera.y);
                 const orbs = this.xpPool.items; for (let i = 0; i < orbs.length; i++) orbs[i].render(ctx);
-                const enemies = this.enemyPool.items; for (let i = 0; i < enemies.length; i++) enemies[i].render(ctx, boilSeed);
+                for (const c of this.player.ability.clouds || []) {
+                    ctx.fillStyle = `rgba(92,170,70,${0.3 * Math.min(1, c.t)})`; ctx.beginPath(); ctx.arc(c.x, c.y, 26 + (3 - c.t) * 4, 0, 7); ctx.fill();
+                }
+                const enemies = this.enemyPool.items; for (let i = 0; i < enemies.length; i++) {
+                    const e = enemies[i]; e.render(ctx, boilSeed);
+                    if (e.active && e.bleed > 0) {
+                        ctx.fillStyle = "#b3261e"; ctx.beginPath(); ctx.arc(e.x - 6, e.y - e.radius - 7, 4, 0, 7); ctx.fill();
+                        SketchDrawer.text(ctx, "x" + e.bleed, e.x + 7, e.y - e.radius - 7, 11, "#8c1d18");
+                    }
+                }
                 for (const e of enemies) if (e.active && e.stunTimer > 0) for (let k = 0; k < 3; k++) { const a = this.elapsed * 5 + k * 2.1, x = e.x + Math.cos(a) * 12, y = e.y - e.radius - 7 + Math.sin(a) * 4; SketchDrawer.line(ctx, x-3, y, x+3, y, k, .6, 2, "#7b3fa0"); SketchDrawer.line(ctx, x, y-3, x, y+3, k+3, .6, 2, "#3d7a45"); }
                 this.player.ability.renderWorld(ctx, this.player, boilSeed);
                 this.companion.render(ctx, boilSeed);
                 this.player.render(ctx, boilSeed);
                 const projs = this.projectilePool.items; for (let i = 0; i < projs.length; i++) projs[i].render(ctx);
+                if (this.boss) this.boss.draw(ctx, boilSeed);
                 this.particles.render(ctx);
                 this.dmgNumbers.render(ctx);
                 ctx.restore();
@@ -4078,6 +4126,8 @@
                 }
 
                 this.renderHud(ctx, boilSeed);
+                if (this.boss) this.boss.bar(ctx, boilSeed);
+                skillTray(this, ctx, boilSeed);
                 this.joystick.render(ctx, boilSeed);
                 this.renderAbilityButton(ctx, boilSeed);
                 this.muteBtn.render(ctx, boilSeed);
@@ -4091,7 +4141,7 @@
                 SketchDrawer.circle(ctx, ab.cx, ab.cy, ab.r, { seed: 950 + boilSeed, wobble: 1.3, segments: 20, strokeWidth: ready ? 2.5 : 1.8, color: ready ? "#23201c" : "rgba(35,32,28,0.45)", fill: ready ? "rgba(255,253,248,0.9)" : "rgba(220,214,202,0.72)" });
                 ability.renderIcon(ctx, ab.cx, ab.cy, ab.r);
                 if (ability.cooldownTimer > 0) {
-                    ctx.beginPath(); ctx.arc(ab.cx, ab.cy, ab.r - 2, -Math.PI * 0.5, -Math.PI * 0.5 + (ability.cooldownTimer / ability.cooldown) * Math.PI * 2);
+                    ctx.beginPath(); ctx.arc(ab.cx, ab.cy, ab.r - 2, -Math.PI * 0.5, -Math.PI * 0.5 + Math.min(1, ability.cooldownTimer / Math.max(ability.cooldown, ability.cdMax || 0)) * Math.PI * 2);
                     ctx.lineTo(ab.cx, ab.cy); ctx.closePath(); ctx.fillStyle = "rgba(35,32,28,0.42)"; ctx.fill();
                     SketchDrawer.text(ctx, `${Math.ceil(ability.cooldownTimer)}`, ab.cx, ab.cy + 1, 18, "#fffdf8");
                 } else if (noMana) SketchDrawer.text(ctx, `${ability.manaCost}M`, ab.cx, ab.cy + ab.r * 0.56, 10, "#9c2b22");
@@ -4139,7 +4189,558 @@
             start() { this.lastTime = performance.now(); this.rafId = requestAnimationFrame((t) => this.loop(t)); }
         }
 
-        window.addEventListener("DOMContentLoaded", () => {
+        /* ===== BOSS SYSTEM ===== */
+const SD = SketchDrawer, TAU = Math.PI * 2;
+// name, radius, hp, contact dmg, speed, ranged, ability cooldowns, fill
+const BOSSES = [
+ ["BLACK SLIME",68,3500,20,52,0,[4,7,0],"#26242b"], ["OGRE KING",72,8000,30,60,0,[7,5,11],"#8a9a5b"],
+ ["WIZARD DEMON",64,13000,22,58,1,[7,11,9],"#6d3552"], ["DRAGON LORD",85,22000,42,66,0,[12,7,0],"#9b3d2e"],
+ ["WHITE VOIDED",70,30000,32,60,1,[0,0,0],"#eeeaf2"], ["ILLUSION",18,1,16,95,1,[6,0,0],""]];
+const P = (c,pts,fill,s,col="#1a1a1a") => SD.poly(c,pts,{seed:s,wobble:2,strokeWidth:2.6,color:col,fill});
+const O = (c,x,y,r,fill,s,col="#1a1a1a") => SD.circle(c,x,y,r,{seed:s,wobble:2,segments:18,strokeWidth:2.4,color:col,fill});
+
+// Top-down bosses, drawn facing +x in radius units
+function drawBoss(c, k, r, face, ph, casting, flash, seed) {
+  const kit = sketchKit(c, r, seed, null), { E, both } = kit, ink = "#1a1a1a", u = Math.max(0.4, r/60);
+  const P = (pts, col, w=2.8) => kit.P(pts, col && flash ? "#f3b7ae" : col, w*u);
+  const O = (x, y, a, bb, col, w=2.8) => P([...Array(16)].map((_, i) => [x+Math.cos(i*Math.PI/8)*a, y+Math.sin(i*Math.PI/8)*bb]), col, w);
+  const L = (x, y, v, z, w=4, col=ink) => kit.L(x, y, v, z, w*u, col);
+  const dot = (x, y, a, col) => { c.fillStyle = col; c.beginPath(); c.arc(x*r, y*r, a*r, 0, 7); c.fill(); };
+  const eyes = (x, y, col, a=0.09) => both(i => { dot(x, i*y, a, ink); dot(x, i*y, a*0.7, col); dot(x+0.02, i*y, a*0.25, ink); });
+  const t = Math.sin(ph), w = casting ? 0.2 : t*0.08;
+  c.fillStyle = "rgba(35,32,28,0.2)"; c.beginPath(); c.ellipse(0, r*0.2, r*1.25, r*1.05, 0, 0, 7); c.fill();
+  c.rotate(face);
+  if (k===0) {
+    P([...Array(22)].map((_, i) => { const g = i*Math.PI/11, m = 1.05 + (i%2 ? 0.16 : -0.02) + Math.sin(ph+i*1.7)*0.07; return [Math.cos(g)*m-0.05, Math.sin(g)*m]; }), "#26242b", 3.4);
+    O(-0.12, 0, 0.78, 0.74, "#38343f", 1.6);
+    [[-1.4,0.5,0.16],[-1.35,-0.62,0.11],[0.2,1.32,0.12],[-0.2,-1.34,0.14]].forEach(([x,y,a]) => O(x, y+t*0.05, a, a, "#26242b", 2));
+    L(-0.6,-0.35,-0.25,-0.05,6,"#cfc8b8"); O(-0.6,-0.35,0.1,0.1,"#cfc8b8",1.4); O(-0.45,0.38,0.17,0.15,"#cfc8b8",1.6); dot(-0.4,0.34,0.04,ink); dot(-0.4,0.44,0.04,ink);
+    both(i => O(-0.4, i*0.55, 0.2, 0.08, "#77718a", 0.8)); eyes(0.42, 0.34, "#f5f0e6", 0.17);
+    const m = casting ? 0.34 : 0.22;
+    P([[0.68,-0.4],[0.98+m*0.3,-0.2],[1.02+m*0.3,0.2],[0.68,0.4],[0.8,0]], "#7a2323", 2.2);
+    [-0.26,-0.06,0.14].forEach(v => P([[0.76,v],[0.94,v+0.06],[0.76,v+0.12]], "#f5f0e6", 1));
+  } else if (k===1) {
+    both(i => O(i*t*0.15, i*0.5, 0.38, 0.28, "#5a3d28"));
+    P([[0,-0.85],[-0.7,-1.05],[-1.35,-0.75],[-1.1,-0.45],[-1.5,-0.15],[-1.15,0.1],[-1.45,0.45],[-1.05,0.65],[-1.2,0.95],[0,0.85]], "#7a2f35");
+    O(-0.1, 0, 0.7, 0.98, "#8a9a5b", 3.2);
+    both(i => { O(-0.15, i*0.92, 0.42, 0.34, "#9a7a55"); [-0.3,0,0.2].forEach(v => P([[v-0.1,i*1.15],[v,i*1.45],[v+0.1,i*1.15]], "#d8d0b8", 1.6)); });
+    L(0.1,1,0.85,0.98,13,"#8a9a5b"); O(0.85,0.98,0.23,0.22,"#8a9a5b");
+    L(0.1,-1,0.6+w,-0.85,13,"#8a9a5b"); O(0.65+w,-0.82,0.22,0.22,"#8a9a5b");
+    L(0.5,0.98,1.15,0.9,9,"#5c3c24"); P([[1,0.68],[1.45,0.55],[1.85,0.72],[1.9,1.05],[1.55,1.28],[1.08,1.12]], "#7d5a3a");
+    [[1.35,0.55,1.35,0.3],[1.9,0.85,2.12,0.82],[1.55,1.28,1.62,1.5]].forEach(q => L(...q,4,"#c5ccd2"));
+    O(0.3, 0, 0.5, 0.5, "#9aab69"); both(i => P([[0.15,i*0.42],[-0.05,i*0.85],[0.42,i*0.44]], "#8a9a5b", 2));
+    both(i => P([[0.68,i*0.16],[1.05,i*0.34],[0.66,i*0.36]], "#f5f0e6", 1.6)); eyes(0.57, 0.2, "#f2c94c");
+    P([[0.3,-0.38],[0.14,-0.2],[0.36,-0.08],[0.08,0],[0.36,0.08],[0.14,0.2],[0.3,0.38],[-0.25,0.32],[-0.25,-0.32]], "#e0b13c", 2.2); dot(-0.08,0,0.07,"#a8362b");
+  } else if (k===2) {
+    P([[0.2,-0.8],[-0.7,-1.05],[-1.45,-0.7+w],[-1.05,-0.35],[-1.6,w],[-1.05,0.35],[-1.45,0.7+w],[-0.7,1.05],[0.2,0.8]], "#6d3552", 3.2);
+    both(i => L(0, i*0.35, -1.05, i*0.5, 3, "#d9a726"));
+    O(0, 0, 0.55, 0.82, "#83405f");
+    P([[0.2,-0.6],[-0.25,-1.15],[-0.45,-0.45],[-0.6,0],[-0.45,0.45],[-0.25,1.15],[0.2,0.6]], "#4a2040");
+    both(i => { L(0.05, i*0.75, 0.65, i*(0.85-w), 11, "#6d3552"); O(0.7, i*(0.85-w), 0.18, 0.17, "#c96a78"); });
+    L(-0.5,0.95,1.3,0.82,6,"#4a3322"); O(1.45,0.8,0.24,0.24,"#e2556a"); dot(1.52,0.74,0.07,"#fff");
+    P([[0.72,-1],[0.95,-0.8],[0.85,-0.92],[0.9,-1.15-w]], "#ff8a3d", 2);
+    O(0.2, 0, 0.48, 0.48, "#a0506a");
+    both(i => P([[0.25,i*0.36],[0.1,i*0.8],[-0.5,i*0.92],[-0.15,i*0.62],[0,i*0.3]], "#d8ccb0", 2.2));
+    eyes(0.48, 0.18, "#ffdd55"); P([[0.62,-0.12],[0.95,0],[0.62,0.12]], "#4a2040", 1.6); dot(0.16,0,0.09,"#ff8a3d");
+    for (let i=0;i<4;i++) { const g = ph*0.4+i*Math.PI/2, x = Math.cos(g)*1.45, y = Math.sin(g)*1.3; O(x,y,0.12,0.12,null,1.4); L(x-0.06,y,x+0.06,y,2,"#7b3fa0"); L(x,y-0.08,x,y+0.08,2,"#7b3fa0"); }
+  } else if (k===3) {
+    const f = casting ? 1.75 : 1.55 + t*0.1;
+    both(i => { P([[0.3,i*0.35],[0.45,i*f],[-0.15,i*f*1.05],[-0.3,i*f*0.75],[-0.65,i*f*0.9],[-0.65,i*f*0.55],[-1.05,i*f*0.6],[-0.55,i*0.3]], "#6e2a27", 3);
+      [[-0.15,f*1.05],[-0.65,f*0.9],[-1.05,f*0.6]].forEach(([x,y]) => L(0.45,i*f,x,i*y,3)); L(0.25,i*0.35,0.45,i*f,7,"#9b3d2e"); });
+    [[-0.75,0,0.3],[-1.1,0.08,0.23],[-1.4,0.2,0.18],[-1.65,0.36,0.13]].reverse().forEach(([x,y,a], i) => O(x, y+t*0.05*(4-i), a, a, "#9b3d2e", 2.4));
+    P([[-1.72,0.3],[-2.05,0.62],[-1.6,0.5]], "#e8dcc0", 2);
+    both(i => [[0.35,0.62],[-0.55,0.6]].forEach(([x,y]) => { O(x+i*t*0.08,i*y,0.28,0.2,"#85342a"); [-0.1,0.02,0.14].forEach(v => L(x+0.2+i*t*0.08,i*y+v,x+0.4+i*t*0.08,i*y+v*1.4,3,"#e8dcc0")); }));
+    O(-0.2, 0, 0.72, 0.56, "#9b3d2e", 3.4); O(0.45, 0, 0.42, 0.32, "#9b3d2e");
+    [-0.65,-0.3,0.05,0.4].forEach(x => P([[x-0.18,-0.14],[x+0.22,0],[x-0.18,0.14]], "#f29b38", 1.8));
+    P([[0.6,-0.4],[0.95,-0.42],[1.55,-0.2],[1.62,0],[1.55,0.2],[0.95,0.42],[0.6,0.4]], "#b2493a", 3);
+    both(i => { P([[0.75,i*0.34],[0.2,i*0.8],[-0.15,i*0.82],[0.4,i*0.52],[0.62,i*0.22]], "#e8dcc0", 2.2); dot(1.45,i*0.1,0.035,ink); });
+    eyes(0.98, 0.23, "#ffdd55", 0.1); if (casting) { O(1.82,0,0.2,0.16,"#f29b38",2); dot(1.82,0,0.08,"#fff3a8"); }
+  } else {
+    O(-0.1, 0, 1.3, 1.3, "rgba(220,215,245,0.25)", 1.6);
+    P([[0.45,-0.75],[-0.3,-1.15],[-0.65,-0.85],[-1.5,-0.9+w],[-1,-0.45],[-1.75,-0.2],[-1.1,0],[-1.7,0.35+w],[-1,0.45],[-1.4,0.95],[-0.55,0.85],[-0.3,1.15],[0.45,0.75]], "#eeeaf2", 3);
+    both(i => { L(0.1,i*0.7,0.25,i*(1.2+w),10,"#d9d4e8"); L(0.25,i*(1.2+w),0.95,i*(0.9+w),7,"#d9d4e8");
+      [-0.18,0,0.18].forEach(v => L(0.95,i*(0.9+w),1.4,i*(0.9+w)+v,3,"#5d5878")); });
+    O(0, 0, 0.62, 0.72, "#f7f5fb"); O(0.25, 0, 0.45, 0.45, "#14111f", 3);
+    [[0.1,-0.2],[0.3,0.15],[0.05,0.1],[0.45,-0.05]].forEach(([x,y]) => dot(x,y,0.025,"#fff")); eyes(0.5, 0.15, "#fff", 0.07);
+    both(i => P([[0.15,i*0.42],[-0.35,i*0.75],[-0.75,i*0.55],[-0.2,i*0.5],[0,i*0.32]], "#b9b4d0", 2));
+    for (let i=0;i<5;i++) { const g = ph*0.3+i*Math.PI*0.4, x = Math.cos(g)*1.5, y = Math.sin(g)*1.4; O(x,y,0.13,0.1,"#fff",1.6); dot(x,y,0.045,"#14111f"); }
+  }
+  c.rotate(-face);
+}
+
+class Boss extends Enemy {
+  constructor(sys){ super(); this.isBoss = true; this.sys = sys; }
+  init(k, x, y, hp, dm, mini){ this.bleed = 0;
+    const b = BOSSES[k];
+    Object.assign(this, { active:true, k, x, y, mini, radius: b[1]*(mini && k<5 ? 0.62 : 1), hp, maxHp:hp, contactDamage:Math.round(b[3]*dm), speed:b[4], dm, ph:1,
+      def:{id:"boss"+k, tier:0, role:"melee"}, xpValue:0, attackCooldown:0, attackInterval:1, hitFlash:0, stunTimer:0, stunGuard:0, hexDot:0, vuln:1, poisonTimer:0, slowTimer:0,
+      cd:[2.5,3,3], shot:2, act:null, t:0, inv:0, buff:0, did:0, split:false, seed:Math.random()*900, wobblePhase:0 });
+    return this;
+  }
+  takeDamage(a){
+    if (!this.active || this.inv > 0) return false;
+    if (this.stunTimer > 0) a *= this.vuln || 1;
+    a = synergyHit(this, a);
+    this.hp -= a; this.hitFlash = 0.1;
+    // a single hit can't skip a phase
+    if (!this.mini && this.ph < 3) this.hp = Math.max(this.hp, this.sys.max0 * (this.ph === 1 ? 0.66 : 0.33));
+    if (this.hp <= 0) { this.active = false; return true; }
+    return false;
+  }
+  update(dt, pl, pool, onKill){
+    const S = this.sys, g = S.g, k = this.k;
+    for (const f of ["hitFlash","attackCooldown","slowTimer","inv","buff","stunGuard"]) this[f] = Math.max(0, this[f]-dt);
+    this.wobblePhase += dt*3;
+    if (this.poisonTimer > 0) { this.poisonTimer -= dt; if (this.takeDamage((this.poisonDps||12)*dt)) return onKill(this); }
+    // stun: capped at 1.2s, then 6s of resistance
+    if (this.stunTimer > 0) {
+      if (this.stunGuard > 0 && !this.stunned) this.stunTimer = 0;
+      else { this.stunned = true; this.stunTimer = Math.min(this.stunTimer, 1.2) - dt; if (this.stunTimer > 0) return;
+        this.stunned = false; this.stunGuard = 6; if (this.hexDot) { this.poisonTimer = 3; this.poisonDps = this.hexDot; } }
+    }
+    if (!this.mini) {
+      const r = this.split ? 0 : this.hp/S.max0, want = this.split || r <= 0.3301 ? 3 : r <= 0.6601 ? 2 : 1;
+      if (want > this.ph) this.enter(this.ph+1);
+    }
+    const dx = pl.x-this.x, dy = pl.y-this.y, d = Math.hypot(dx,dy)||1, a = Math.atan2(dy,dx), od = k===3 && this.ph===3;
+    const sp = this.speed*(od?1.4:1)*(this.slowTimer>0?0.75:1)*(this.buff>0?2:1);
+    this.contactDamage = Math.round(BOSSES[k][3]*this.dm*(od?1.4:1)); this.attackInterval = od?0.7:1;
+    if (this.act) return this.acting(dt, pl, a);
+    let dir = 1; if (BOSSES[k][5] && d < 360) dir = d < 230 ? -0.6 : 0;
+    const v = d > 600 ? sp*2.8 : sp*dir; this.x += dx/d*v*dt; this.y += dy/d*v*dt;
+    if (d > 700) return;
+    if (BOSSES[k][5] && (this.shot -= dt) <= 0) { this.shot = k===5?0.8:1.7; S.shoot(this, a, 300, this.contactDamage*0.7, k===2?"bolt":"void"); }
+    const n = this.mini ? 1 : this.ph;
+    for (let i = 0; i < n; i++) if ((this.cd[i] -= dt*(od?1.6:1)) <= 0 && !this.act && BOSSES[k][6][i]) { this.cd[i] = BOSSES[k][6][i]; this.cast(i, pl, a); }
+  }
+  enter(p){
+    const S = this.sys, g = S.g; this.ph = p; this.cd[p-1] = 1.5;
+    g.particles.spawnRing(this.x, this.y, 30, 320, "#c92a2a", 0.6, 6); g.particles.spawnStar(this.x, this.y, 70, "#fff3c4", 0.4); g.audio.playCombat("explosion");
+    if (this.k===0 && p===3 && !this.split) {
+      const o = S.free(); this.split = true; this.hp /= 2; this.maxHp = this.hp; this.radius *= 0.82;
+      if (o) { o.init(0, this.x+110, this.y, this.hp, this.dm, false); Object.assign(o, {ph:3, split:true, radius:this.radius}); }
+      this.x -= 110;
+    }
+    if (this.k===4 && p===2) { S.mini(2,this); S.mini(3,this); }
+    if (this.k===4 && p===3) { const o = S.free(); if (o) { o.init(5, this.x, this.y+100, g.player.stats.maxHp*4, this.dm, true); S.toast("Your illusion appears"); } }
+  }
+  cast(i, pl, a){
+    const S = this.sys, g = S.g, k = this.k, dmg = this.contactDamage;
+    if (k===0) {
+      if (i===0) for (const o of [-0.22,0,0.22]) S.shoot(this, a+o, 250, dmg*0.6, "ooze");
+      else if (i===1) { let e, best = 700;
+        for (const q of g.enemyPool.items) { const d = Math.hypot(q.x-this.x, q.y-this.y); if (q.active && !q.isBoss && d < best) { best = d; e = q; } }
+        if (e) { e.active = false; const heal = Math.min(this.maxHp-this.hp, S.max0*0.015 + Math.min(e.hp*2, S.max0*0.03));
+          this.hp += heal; g.dmgNumbers.spawn(this.x, this.y-this.radius, heal, "#52d17a", true, "+");
+          for (let j=0;j<6;j++) g.particles.spawnSiphon(e.x, e.y, this.x, this.y, "#26242b"); } }
+    } else if (k===1) {
+      if (i===0) this.start("charge", 0.8, a);
+      else if (i===1) for (let j=0;j<3;j++) S.add({type:"rock", sx:this.x, sy:this.y, x:pl.x+(j?Math.random()*220-110:0), y:pl.y+(j?Math.random()*220-110:0), r:70, t:1.1+j*0.2, max:1.1+j*0.2, dmg:dmg*1.1});
+      else { S.summon(ENEMY_TYPES.orc, 4, this); S.add({type:"ring", x:this.x, y:this.y, r:this.radius, max:420, dmg:dmg*0.6}); }
+    } else if (k===2) {
+      if (i===0) { this.start("aim", 1.35, a); for (const o of [-0.32,0,0.32]) S.add({type:"beam", x:this.x, y:this.y, a:a+o, t:1.35, dmg:dmg*2.2, r:16}); }
+      else if (i===1) { pl.applySlow(2.5); S.add({type:"orb", owner:this, x:this.x, y:this.y, r:this.radius*2.5, t:4, dmg:dmg*0.7, stun:0.9}); }
+      else this.start("barrage", 1, a);
+    } else if (k===3) {
+      if (i===0) S.summon(ENEMY_TYPES.dragon, Math.random()<0.5?1:2, this);
+      else if (i===1) this.start("breath", 0.7, a);
+    } else if (k===5) {
+      const id = g.player.ability.id;
+      g.particles.spawnRing(this.x, this.y, 10, 70, "#7b3fa0", 0.4, 3);
+      if (id==="swordSpin" || id==="elementalOrbit") S.add({type:"orb", owner:this, x:this.x, y:this.y, r:90, t:3, dmg, stun:0});
+      else if (id==="arrowBurst") for (let j=0;j<10;j++) S.shoot(this, j*TAU/10, 300, dmg*0.7, "void");
+      else if (id==="woundHeal") this.hp = Math.min(this.maxHp, this.hp+this.maxHp*0.2);
+      else if (id==="quickDash") this.start("charge", 0.4, a);
+      else if (id==="potionRush") this.buff = 6;
+      else if (id==="holyDefense") this.inv = 2.5;
+      else if (id==="disciplinedStrike") this.start("barrage", 0.4, a);
+      else if (id==="holySmite") S.add({type:"rock", holy:true, x:pl.x, y:pl.y, r:80, t:1, max:1, dmg:dmg*1.4});
+      else if (id==="undeadSummon") S.summon(ENEMY_TYPES.skeleton, 3, this);
+      else if (id==="warWrath") { this.buff = 6; this.inv = 1.5; }
+      else { pl.applySlow(3); S.stun = Math.max(S.stun, 0.7); }
+    }
+  }
+  start(act, t, a){ this.act = act; this.t = t; this.a = a; this.step = 0; this.tick = 0; this.n = 0; this.hit = false; }
+  acting(dt, pl, aim){
+    const S = this.sys, act = this.act; this.t -= dt;
+    if (!this.step) { if (this.t > 0) return; this.step = 1; this.t = {charge:0.75, aim:0.35, breath:1.4, barrage:1.5, rest:0}[act]; }
+    if (act==="charge") {
+      this.x += Math.cos(this.a)*620*dt; this.y += Math.sin(this.a)*620*dt;
+      if (!this.hit && Math.hypot(pl.x-this.x, pl.y-this.y) < this.radius+pl.radius+8) { this.hit = true; S.hurt(this.contactDamage*1.6); S.push(this.a, 800); }
+    } else if ((act==="breath" || act==="barrage") && (this.tick -= dt) <= 0) {
+      const fire = act==="breath"; this.tick = fire?0.07:0.09;
+      S.shoot(this, aim+(Math.random()-0.5)*(fire?0.65:0.4), fire?330:380, this.contactDamage*(fire?0.3:0.45), fire?"fire":"bolt");
+    }
+    if (this.t <= 0) { if (act==="charge") this.start("rest", 0.8, 0), this.step = 0; else this.act = null; }
+  }
+  render(c, s){
+    if (!this.active) return;
+    const r = this.radius, k = this.k, z = s+this.seed, b = Math.sin(this.wobblePhase)*r*0.04, f = this.hitFlash>0 ? "#e89b92" : BOSSES[k][7];
+    const S = (pts) => pts.map(p => [p[0]*r, p[1]*r+b]), eyes = (y,col,w=0.3) => { for (const i of [-1,1]) { O(c,i*w*r,y*r+b,r*0.13,col,z+i); O(c,i*w*r,y*r+b,r*0.045,"#111",z+5); } };
+    c.save(); c.translate(this.x, this.y);
+    if (this.act && !this.step) { c.globalAlpha = 0.6; if (this.act==="charge") SD.line(c,0,0,Math.cos(this.a)*460,Math.sin(this.a)*460,z,3,7,"#c92a2a"); O(c,0,0,r*1.25,null,z,"#d95b2b"); c.globalAlpha = 1; }
+    if (k===5) { c.globalAlpha = 0.65; drawCharacterSprite(c, this.sys.g.player.characterDef, 0, 0, r, Math.atan2(this.sys.g.player.y-this.y, this.sys.g.player.x-this.x), b, 0, z, "#b9a7d9"); if (this.inv>0) O(c,0,0,r+9,null,z,"#d9a726"); }
+    else {
+      const pl = this.sys && this.sys.g.player;
+      const face = !pl ? Math.PI/2 : this.act==="charge" ? this.a : Math.atan2(pl.y-this.y, pl.x-this.x);
+      c.save(); c.translate(0, b); drawBoss(c, k, r, face, this.wobblePhase, !!this.act, this.hitFlash>0.07, this.seed+s); c.restore();
+    }
+    if (this.mini && k<5) SD.text(c,"RECALLED",0,-r*1.5,12,"#5d5878");
+    if (this.mini) { c.fillStyle = "#b84a3c"; c.fillRect(-r, r*1.2, 2*r*Math.max(0,this.hp/this.maxHp), 5); SD.rect(c,-r,r*1.2,2*r,5,{seed:z,strokeWidth:1.2,color:"#1a1a1a"}); }
+    c.restore();
+  }
+}
+
+class BossSystem {
+  constructor(g){ this.g = g; this.list = []; for (let i=0;i<8;i++) { const b = new Boss(this); this.list.push(b); g.enemyPool.items.push(b); }
+    this.hz = []; for (let i=0;i<100;i++) this.hz.push({on:false}); this.reset(); }
+  reset(){ this.on = false; this.next = 20; this.idx = 0; this.queue = []; this.stun = 0; this.dot = 0; this.dotT = 0; this.tick = 0; this.kx = this.ky = 0; this.reward = false;
+    for (const b of this.list) b.active = false; for (const h of this.hz) h.on = false; }
+  free(){ return this.list.find(b => !b.active); }
+  toast(name){ this.g.toastQueue.push({name, tier:"BOSS", color:"#9c2b22", bg:"#fbeee8", border:"#9c2b22", reward:0}); }
+  add(o){ const h = this.hz.find(h => !h.on); if (h) { for (const key in h) delete h[key]; Object.assign(h, o, {on:true}); } }
+  shoot(b, a, v, dmg, fx){ this.add({type:"shot", x:b.x+Math.cos(a)*b.radius*.8, y:b.y+Math.sin(a)*b.radius*.8, vx:Math.cos(a)*v, vy:Math.sin(a)*v, r:fx==="ooze"?13:fx==="fire"?11:8, t:2.6, dmg, fx, seed:Math.random()*900}); }
+  hurt(d){ this.g.player.takeDamage(d, null, this.g); }
+  push(a, v){ if (this.g.player.invulnTimer <= 0 || v > 700) { this.kx = Math.cos(a)*v; this.ky = Math.sin(a)*v; } }
+  summon(def, n, b){ const items = this.g.enemyPool.items; let have = items.filter(e => e.active && e.add).length, same = items.filter(e => e.active && e.add && e.def===def).length;
+    const cap = def===ENEMY_TYPES.dragon ? 3 : 8;
+    for (let i=0;i<n && have<8 && same<cap;i++,have++,same++) { const a = i*TAU/n, e = this.g.enemyPool.spawn(b.x+Math.cos(a)*(b.radius+60), b.y+Math.sin(a)*(b.radius+60), def, this.g.difficultyMult); if (e) e.add = true; } }
+  mini(k, src){ const o = this.free(); if (o) o.init(k, src.x+(k%2?150:-150), src.y+40, this.max0*0.08, this.dm*0.6, true); }
+  spawn(i){
+    const g = this.g, p = g.player, k = i%5, tier = Math.floor(i/5), a = Math.random()*TAU, st = p.stats;
+    const d = Math.hypot(g.width, g.height)*0.5*st.fov + 100;
+    this.max0 = BOSSES[k][2]*20*(1+tier*1.6); this.dm = 1+tier*0.4; this.tier = i+1; this.kind = k; this.on = true;
+    const b = this.free().init(k, p.x+Math.cos(a)*d, p.y+Math.sin(a)*d, this.max0, this.dm, false);
+    if (k===4) { this.mini(0,b); this.mini(1,b); }
+    this.toast(BOSSES[k][0] + " approaches"); g.audio.playCombat("explosion");
+  }
+  win(at){
+    const g = this.g, s = g.saveManager.data.stats;
+    this.on = false; for (const b of this.list) b.active = false; for (const h of this.hz) h.on = false; this.dot = this.stun = 0;
+    s.bossesDefeated = (s.bossesDefeated||0)+1;
+    if (!Array.isArray(s.defeatedBosses)) s.defeatedBosses = [];
+    if (this.kind < 5 && !s.defeatedBosses.includes(this.kind)) s.defeatedBosses.push(this.kind);
+    g.saveManager.save(); this.reward = true;
+    for (let i=0;i<5;i++) g.particles.spawnRing(at.x, at.y, 20+i*20, 180+i*60, i%2?"#f2c94c":"#c92a2a", 0.5+i*0.1, 4);
+    g.particles.burst(at.x, at.y, "#f2c94c", 40, "spark", 260, 6);
+    this.toast("BOSS DEFEATED!");
+  }
+  payout(){
+    const g = this.g, st = g.player.stats; this.reward = false;
+    const gold = Math.round((120*this.tier + st.level*5)*(1+g.saveManager.getUpgradeLevel("goldGain")*0.1));
+    g.runGold += gold; g.saveManager.data.stats.totalGoldEarned += gold;
+    g.dmgNumbers.spawn(g.player.x, g.player.y-30, gold, "#d9a726", true, "GOLD +");
+    g.levelUpQueue += 1; // bonus card
+    st.addXp(Math.round(st.xpToNext*2), g.player.onLevelUp);
+    st.hp = st.maxHp; st.mana = st.maxMana;
+    g.saveManager.save(); g.checkAchievements();
+    if (g.stateMachine.current === GameStates.PLAYING) g.openNextLevelUp();
+  }
+  update(dt){
+    const g = this.g, p = g.player;
+    while (p.stats.level >= this.next) { this.queue.push(this.idx++); this.next += 20; }
+    if (this.reward) return this.payout();
+    if (!this.on && this.queue.length) this.spawn(this.queue.shift());
+    this.stun = Math.max(0, this.stun-dt);
+    p.x += this.kx*dt; p.y += this.ky*dt; const damp = Math.exp(-6*dt); this.kx *= damp; this.ky *= damp;
+    if (this.dot > 0) { this.dot -= dt; if ((this.dotT -= dt) <= 0) { this.dotT = 0.5; this.hurt(this.dotDmg); } }
+    this.tick -= dt;
+    for (const h of this.hz) {
+      if (!h.on) continue;
+      const dx = p.x-h.x, dy = p.y-h.y, d = Math.hypot(dx,dy);
+      if (h.type==="shot") {
+        h.x += h.vx*dt; h.y += h.vy*dt; h.t -= dt;
+        if (d < h.r+p.radius) { h.on = false; if (p.invulnTimer <= 0) { if (h.fx==="ooze" || h.fx==="fire") { this.dot = 3; this.dotDmg = h.dmg*0.25; p.applySlow(2); } this.hurt(h.dmg); } }
+        if (h.t <= 0) h.on = false;
+      } else if (h.type==="rock") {
+        if ((h.t -= dt) <= 0) { h.on = false; if (d < h.r+p.radius) this.hurt(h.dmg); g.particles.burst(h.x, h.y, "#8d8172", 14, "poof", 160, 9); g.particles.spawnRing(h.x, h.y, 10, h.r, "#4d3c28", 0.3, 3); }
+      } else if (h.type==="ring") {
+        h.r += 650*dt;
+        if (!h.hit && Math.abs(d-h.r) < 30) { h.hit = true; this.push(Math.atan2(dy,dx), 650); this.hurt(h.dmg); }
+        if (h.r > h.max) h.on = false;
+      } else if (h.type==="orb") {
+        if (!h.owner.active) { h.on = false; continue; }
+        h.x = h.owner.x; h.y = h.owner.y; h.t -= dt; h.wait = (h.wait||0)-dt;
+        if (d < h.r && h.wait <= 0 && h.t < 3.4) { h.wait = 0.6; if (p.invulnTimer <= 0 && h.stun && !h.did) { h.did = true; this.stun = h.stun; } this.hurt(h.dmg); }
+        if (h.t <= 0) h.on = false;
+      } else {
+        h.t -= dt; if (h.t > 0) continue;
+        const ux = Math.cos(h.a), uy = Math.sin(h.a), inBeam = e => { const ex = e.x-h.x, ey = e.y-h.y, al = ex*ux+ey*uy; return al>0 && al<900 && Math.abs(ex*uy-ey*ux) < h.r+e.radius; };
+        if (!h.hit && inBeam(p)) { h.hit = true; this.hurt(h.dmg); }
+        for (const e of g.enemyPool.items) if (e.active && !e.isBoss && inBeam(e)) { e.active = false; g.particles.burst(e.x, e.y, "#e2556a", 6, "spark", 120, 4); }
+        if (h.t < -0.35) h.on = false;
+      }
+    }
+  }
+  draw(c, s){
+    for (const h of this.hz) {
+      if (!h.on) continue;
+      if (h.type==="shot") {
+        const col = {ooze:"#26242b", fire:"#f29b38", bolt:"#e2556a", void:"#cfc8ee"}[h.fx];
+        SD.line(c, h.x-h.vx*.07, h.y-h.vy*.07, h.x, h.y, h.seed+s, 2, h.r*.8, col); O(c, h.x, h.y, h.r, col, h.seed+s, h.fx==="void"?"#3d3760":"#3a140f");
+      } else if (h.type==="rock") {
+        const q = 1-h.t/h.max, x = h.sx+(h.x-h.sx)*q, y = h.sy+(h.y-h.sy)*q-Math.sin(q*Math.PI)*180;
+        if (h.holy) { O(c, h.x, h.y, h.r, "rgba(242,201,76,0.25)", s, "#b8860b"); SD.line(c, h.x, h.y-260*q, h.x, h.y, s, 3, 6, "#e0b13c"); continue; }
+        O(c, h.x, h.y, h.r, "rgba(40,30,20,0.14)", s, "#9c2b22");
+        P(c, [[x-22,y-8],[x-6,y-24],[x+19,y-14],[x+23,y+10],[x+2,y+23],[x-19,y+14]], "#a68e74", s+3);
+      } else if (h.type==="ring") O(c, h.x, h.y, h.r, null, s, "#4d3c28");
+      else if (h.type==="orb") { O(c, h.x, h.y, h.r*(1+Math.sin(h.t*8)*.03), "rgba(210,40,40,0.2)", s, "#b32020"); O(c, h.x, h.y, h.r*.75, null, s+9, "rgba(179,32,32,0.5)"); }
+      else { const x = h.x+Math.cos(h.a)*900, y = h.y+Math.sin(h.a)*900, live = h.t <= 0;
+        SD.line(c, h.x, h.y, x, y, s, live?5:1, live?h.r*2:2, live?"rgba(226,60,90,0.85)":"rgba(201,42,42,0.55)");
+        if (live) SD.line(c, h.x, h.y, x, y, s+4, 3, h.r*.6, "#fff0e8"); else O(c, h.x, h.y, 12+h.t*14, "#ffb0a0", s, "#c92a2a"); }
+    }
+    if (this.stun > 0) SD.text(c, "✶ STUNNED ✶", this.g.player.x, this.g.player.y-38, 13, "#b32020");
+  }
+  bar(c, s){
+    if (!this.on) return;
+    const g = this.g, main = this.list.filter(b => b.active && !b.mini); if (!main.length) return;
+    const W = g.width, ins = g.safeInsets, left = Math.max(18, ins.left+14) + Math.max(130, Math.min(200, W*.23)) + 16;
+    const right = Math.max(16, ...[g.muteBtn, g.backBtn].map(b => b && b.x > W/2 ? W-b.x+12 : 0));
+    const side = Math.max(left, right); let w = Math.min(440, W-side*2), y = Math.max(8, ins.top+6);
+    if (w < 180) { w = Math.min(340, W-32); y += 112; }
+    const x = (W-w)/2, pct = Math.max(0, Math.min(1, main.reduce((n,b) => n+b.hp, 0)/this.max0)), ph = Math.max(...main.map(b => b.ph));
+    SD.text(c, `${BOSSES[this.kind][0]}  PHASE ${ph}/3`, W/2, y+8, 13, "#23201c");
+    SD.rect(c, x, y+18, w, 17, {seed:s+700, wobble:1.4, strokeWidth:2.4, color:"#23201c", fill:"#efe6d5"});
+    c.fillStyle = ["#a8362b","#c0561f","#7b2f8f"][ph-1]; c.fillRect(x+3, y+21, (w-6)*pct, 11);
+    for (const m of [.33,.66]) SD.line(c, x+w*m, y+18, x+w*m, y+35, s, .8, 2, "#23201c");
+  }
+}
+
+{ const G = Game.prototype, up = G.updatePlaying, start = G.startNewRun, killed = G.onEnemyKilled;
+  const sys = g => g.boss || (g.boss = new BossSystem(g));
+  G.startNewRun = function(){ start.apply(this, arguments); sys(this).reset(); };
+  G.updatePlaying = function(dt){
+    if (this.tutorialVisible) return;
+    const B = sys(this), v = this.joystick.vector, x = v.x, y = v.y;
+    if (B.stun > 0) v.x = v.y = 0;
+    up.call(this, dt); v.x = x; v.y = y;
+    if (this.stateMachine.current === GameStates.PLAYING) B.update(dt);
+  };
+  G.onEnemyKilled = function(e, src){
+    if (!e.isBoss) {
+      const ab = this.player.ability;
+      if (ab.id === "undeadSummon") { ab.grave.push({def:e.def, hp:e.maxHp, dmg:e.contactDamage}); if (ab.grave.length > ab.raiseCap()) ab.grave.shift(); }
+      return killed.call(this, e, src);
+    }
+    this.particles.burst(e.x, e.y, "#4a433c", 24, "poof", 180, 14);
+    if (!e.mini && !this.boss.list.some(b => b.active && !b.mini)) this.boss.win(e);
+  };
+}
+
+/* ===== SYNERGY ===== */
+Enemy.dur = 1;
+const afflicted = e => e.stunTimer > 0 || e.poisonTimer > 0 || e.slowTimer > 0;
+function shave(g, t) { const a = g.player.ability; if (a.id !== "warWrath" && a.cooldownTimer > 2) a.cooldownTimer = Math.max(2, a.cooldownTimer - t); }
+function synergyHit(e, d) {
+  const g = Enemy.g; if (!g) return d;
+  const p = g.player, k = p.stacks, st = p.stats, stun = e.stunTimer > 0;
+  if (afflicted(e)) d *= 1 + 0.15 * (k.amp || 0) + (k.master ? 0.1 : 0);
+  if (k.mark && (stun || e.hp < e.maxHp * 0.35)) d *= 1.25;
+  if (stun) {
+    const sip = p.ability.getStacks("hx_sip");
+    if (sip && st.hp > 0) { const h = Math.max(0, Math.min(Math.min(d, e.hp) * 0.015 * sip * st.healPower, st.lsBudget, st.maxHp - st.hp)); st.hp += h; st.lsBudget -= h; }
+    if (k.echo && !e.isBoss && d > 8 && Math.abs(g.runTime - (e.echoAt || -9)) > 2 && Math.random() < 0.15) { e.echoAt = g.runTime; e.stunTimer = Math.min(12, e.stunTimer + 1); g.particles.spawnRing(e.x, e.y, 6, 38, "#7b3fa0", 0.3, 3); }
+  }
+  return d;
+}
+function skillTray(g, ctx, seed) {
+  const ids = [...g.player.skills]; if (!ids.length) return;
+  const max = Math.max(4, Math.floor(g.width * 0.36 / 24)), n = Math.min(ids.length, max), y = g.height - g.safeInsets.bottom - 16;
+  for (let i = 0; i < n; i++) {
+    const x = g.width / 2 + (i - (n - 1) / 2) * 24, more = i === n - 1 && ids.length > max;
+    const sk = SKILL_POOL.find(s => s.id === ids[i]);
+    SketchDrawer.circle(ctx, x, y, 10, { seed: 700 + i + seed, wobble: 1.2, strokeWidth: 1.6, color: "#3d5e39", fill: "#e7f0e6" });
+    SketchDrawer.text(ctx, more ? "+" + (ids.length - n + 1) : sk.abbr, x, y, 9, "#23201c");
+  }
+}
+{ const G = Game.prototype, up = G.updatePlaying, killed = G.onEnemyKilled, start = G.startNewRun, rec = G.recordDamage, A = Ability.prototype, au = A.update, act = A.activate;
+  G.startNewRun = function() { start.apply(this, arguments); this.player.momT = 0; this.rhythmAt = 0; Enemy.dur = 1; };
+  G.updatePlaying = function(dt) {
+    Enemy.g = this; const p = this.player, st = p.stats; Enemy.dur = p.stacks.master ? 1.3 : 1;
+    up.call(this, dt);
+    if (p.stacks.vital && !this.tutorialVisible) st.mana = Math.min(st.maxMana, st.mana + (1 + 50 * st.lifesteal + 2 * Math.max(0, st.healPower - 1)) * dt);
+  };
+  A.update = function(dt, p, g) {
+    p.speedMultiplier = p.attackSpeedMultiplier = 1;
+    au.call(this, dt, p, g);
+    if (p.momT > 0) { p.momT -= dt; p.speedMultiplier *= 1.2; p.attackSpeedMultiplier *= 1.2; }
+  };
+  A.activate = function(p, g) {
+    const st = p.stats, b = p.stacks.focus && st.mana > st.maxMana * 0.5 ? st.abilityDamage * 0.3 : 0;
+    st.abilityDamage += b; const ok = act.call(this, p, g); st.abilityDamage -= b; return ok;
+  };
+  G.recordDamage = function() {
+    rec.apply(this, arguments);
+    if (this.player.stacks.rhythm && Math.abs(this.runTime - (this.rhythmAt || 0)) > 0.25) { this.rhythmAt = this.runTime; shave(this, 0.15); }
+  };
+  G.onEnemyKilled = function(e) {
+    const p = this.player, k = p.stacks, st = p.stats, a = p.ability, stun = e.stunTimer > 0, bad = afflicted(e);
+    killed.apply(this, arguments);
+    if (k.conduit) { st.mana = Math.min(st.maxMana, st.mana + 3); shave(this, 0.2); }
+    if (k.momentum && bad) p.momT = 2;
+    if (!stun) return;
+    const c = a.getStacks("hx_con"), m = a.getStacks("hx_mas");
+    if (m) shave(this, 0.3 * m);
+    if (c) {
+      let n = 0;
+      for (const o of this.enemyPool.items) {
+        if (n >= c || !o.active || o.isBoss || o.stunTimer > 0 || Math.hypot(o.x - e.x, o.y - e.y) > 130) continue;
+        o.stunTimer = 1 + c * 0.5; o.vuln = a.getStacks("hx_vul") ? 1.25 : 1; o.hexDot = 0; n++;
+        this.particles.spawnRing(o.x, o.y, 8, 34, "#7b3fa0", 0.4, 3);
+      }
+    }
+  };
+}
+
+/* ===== AUDIO FIX + VISUAL FX (visual/audio only) ===== */
+{ const A = AudioManager.prototype, unlock = A.unlock, tone = A._tone;
+  A.unlock = function(){
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(_){}
+    const fresh = !this.ctx; unlock.call(this); const c = this.ctx; if (!c) return;
+    if (c.state !== "running" && c.state !== "closed") c.resume().catch(()=>{});
+    if (fresh && this.masterGain) {
+      this.masterGain.disconnect();
+      const comp = c.createDynamicsCompressor(); comp.threshold.value=-18; comp.knee.value=8; comp.ratio.value=8; comp.attack.value=.004; comp.release.value=.18;
+      const up = c.createGain(); up.gain.value = 1.6;
+      const clip = c.createWaveShaper(), k = new Float32Array(1025);
+      for (let i=0;i<1025;i++) k[i] = .97*Math.tanh(1.4*(i/512-1));
+      clip.curve = k;
+      this.masterGain.connect(comp); comp.connect(up); up.connect(clip); clip.connect(c.destination);
+      this.musicGain.gain.value = 1; this.sfxGain.gain.value = 2.2;
+    }
+  };
+  A._tone = function(f, type, t, d, v, dest, end){
+    if (!dest || dest !== this.musicGain) return tone.apply(this, arguments);
+    tone.call(this, f, type, t, d, v*2.4, dest, end);
+    const m = f < 200 ? 4 : f < 500 ? 2 : 0;
+    if (m) tone.call(this, f*m, "triangle", t, d, v*1.8, dest, end && end*m);
+  };
+}
+{ const G = Game.prototype, now = () => performance.now()/1000;
+  const wrap = (O, n, f) => { const o = O[n]; O[n] = function(...a){ return f.call(this, o, ...a); }; };
+  /* touch browsers grant audio on release, not on pointerdown */
+  wrap(G, "start", function(o, ...a){
+    for (const ev of ["pointerup","touchend","click","keydown"]) window.addEventListener(ev, () => this.audio.unlock(), {capture:true, passive:true});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.audio.ctx) this.audio.unlock(); });
+    if (this.muteBtn) this.muteBtn.label = this.audio.muted ? "SOUND: OFF" : "SOUND: ON";
+    const b = this.muteBtn, click = b && b.onClick;
+    if (click) b.onClick = () => { click(); b.label = this.audio.muted ? "SOUND: OFF" : "SOUND: ON"; };
+    return o.apply(this, a);
+  });
+  const line = (c,x,y,u,v,col,w) => { c.strokeStyle=col; c.lineWidth=w; c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke(); };
+  const trail = (c,x,y,vx,vy,r,enemy,seed) => {
+    const s = Math.hypot(vx,vy)||1, dx=vx/s, dy=vy/s, j=Math.sin(now()*30+seed)*2;
+    c.save(); c.lineCap="round";
+    for (let i=-1;i<=1;i++) { const ox=-dy*i*r*.6, oy=dx*i*r*.6, l=i?18:30;
+      line(c, x+ox-dx*r, y+oy-dy*r, x+ox-dx*(r+l)-dy*j*i, y+oy-dy*(r+l)+dx*j*i, enemy?"rgba(190,32,28,.55)":"rgba(38,85,130,.4)", i?1.3:2.6); }
+    c.restore();
+  };
+  /* enemy shots: red spiked halo. Player shots never have one. */
+  const danger = (c,x,y,r) => { c.save(); c.beginPath(); const a0=now()*5;
+    for (let i=0;i<=16;i++) { const a=a0+i*Math.PI/8, q=(i%2?1.25:2)*r; c.lineTo(x+Math.cos(a)*q, y+Math.sin(a)*q); }
+    c.closePath(); c.fillStyle="rgba(214,48,40,.28)"; c.fill(); c.strokeStyle="#a5140f"; c.lineWidth=1.8; c.stroke(); c.restore(); };
+  wrap(Projectile.prototype, "render", function(o, c){
+    if (!this.active) return;
+    trail(c, this.x, this.y, this.vx, this.vy, this.radius, this.isEnemy, this.seed);
+    if (this.isEnemy) danger(c, this.x, this.y, this.radius);
+    o.call(this, c);
+  });
+  wrap(BossSystem.prototype, "draw", function(o, c, s){
+    o.call(this, c, s);
+    for (const h of this.hz) if (h.on && h.type==="shot") { trail(c,h.x,h.y,h.vx,h.vy,h.r,true,h.seed);
+      c.save(); c.globalAlpha=.8; danger(c,h.x,h.y,h.r*.8); c.restore(); }
+  });
+  /* spawn pop, idle breathing, hit squash: transforms around the sprite only */
+  const animate = (o, self, c, rest) => {
+    const t=now(), age=Math.min(1,(t-(self.born||0))/.3), hit=self.hitFlash>0?self.hitFlash*1.8:0;
+    const pop = age<1 ? age*(1+.6*(1-age)) : 1, br = Math.sin(t*4+(self.seed||0))*.025;
+    c.save(); c.translate(self.x,self.y); c.scale(pop*(1+hit-br), pop*(1-hit+br)); c.translate(-self.x,-self.y);
+    o.call(self, c, ...rest); c.restore();
+  };
+  for (const C of [Enemy, Boss, Player]) wrap(C.prototype, "render", function(o, c, ...r){ animate(o, this, c, r); });
+  wrap(Enemy.prototype, "spawn", function(o, ...a){ this.born=now(); return o.apply(this,a); });
+  wrap(Boss.prototype, "init", function(o, ...a){ this.born=now(); return o.apply(this,a); });
+  /* pooled death ink-splats and projectile impacts */
+  const fx = Array.from({length:40}, () => ({t:-9})); let n=0;
+  const add = (x,y,r,col) => Object.assign(fx[n++%40], {x,y,r,col,t:now(),a:Math.random()*6});
+  wrap(G, "onEnemyKilled", function(o, e, ...a){ add(e.x, e.y, e.radius*(e.isBoss?2.5:1.2), "#3b2a26"); return o.call(this, e, ...a); });
+  wrap(G, "updatePlaying", function(o, dt){
+    const items = this.projectilePool.items, live = items.filter(p => p.active);
+    o.call(this, dt);
+    for (const p of live) if (!p.active && p.life > 0 && Math.hypot(p.x-this.player.x, p.y-this.player.y) < 450) add(p.x, p.y, 10, p.isEnemy?"#b3201a":"#24557f");
+  });
+  wrap(ParticlePool.prototype, "render", function(o, c, ...a){
+    const t=now();
+    for (const f of fx) { const k=(t-f.t)/.35; if (k<0||k>=1) continue;
+      c.save(); c.globalAlpha=1-k; c.lineCap="round";
+      for (let i=0;i<7;i++) { const g=f.a+i*.9, d=f.r*(.4+k*1.4), x=f.x+Math.cos(g)*d, y=f.y+Math.sin(g)*d;
+        line(c, x, y, x+Math.cos(g)*f.r*.5*(1-k), y+Math.sin(g)*f.r*.5*(1-k), f.col, 2.4); }
+      c.restore(); }
+    return o.call(this, c, ...a);
+  });
+  /* paper-wipe screen transition */
+  wrap(G, "onStateChanged", function(o, s){ this.wipe = now(); return o.call(this, s); });
+  wrap(G, "render", function(o, ...a){
+    o.apply(this, a); const k=(now()-(this.wipe||0))/.22; if (k>=1) return;
+    const c=this.ctx; c.save(); c.globalAlpha=(1-k)*.8; c.fillStyle="#efe6d5"; c.fillRect(0,0,this.width,this.height); c.restore();
+  });
+}
+
+/* ===== FX PART 2: particles, boss telegraphs, walk/attack (visual only) ===== */
+{ const now = () => performance.now()/1000, TAU = Math.PI*2;
+  const wrap = (O,n,f) => { const o=O[n]; O[n]=function(...a){ return f.call(this,o,...a); }; };
+  const path = (c,x,y,n,r1,r2,rot) => { c.beginPath(); for (let i=0;i<n;i++) { const a=rot+i*TAU/n, r=i%2?r2:r1; c.lineTo(x+Math.cos(a)*r, y+Math.sin(a)*r); } c.closePath(); };
+  const ring = (c,x,y,r,col,w,al) => { c.save(); c.globalAlpha=al; c.strokeStyle=col; c.lineWidth=w; for (let k=0;k<2;k++) { c.beginPath(); c.arc(x+k*1.5,y-k,Math.max(1,r+k*2),k,k+TAU*.94); c.stroke(); } c.restore(); };
+  const ink = "#23201c";
+  const draw = {
+    spark(c,p,k){ const s=p.size*(1-k*.6); c.lineCap="round"; for (const [col,w] of [[ink,s*.9],[p.color,s*.5]]) { c.strokeStyle=col; c.lineWidth=w; c.beginPath(); c.moveTo(p.x,p.y); c.lineTo(p.x-p.vx*.06,p.y-p.vy*.06); c.stroke(); } },
+    splatter(c,p){ c.fillStyle=p.color; path(c,p.x,p.y,11,p.size*1.3,p.size*.6,p.seed); c.fill(); c.beginPath(); c.arc(p.x+p.vx*.05,p.y+p.vy*.05,p.size*.35,0,TAU); c.fill(); },
+    poof(c,p,k){ const r=p.size*(.7+k); c.fillStyle="rgba(235,226,208,.7)"; c.strokeStyle=p.color; c.lineWidth=1.6; c.beginPath(); for (let i=0;i<5;i++) { const a=p.seed+i*TAU/5; c.moveTo(p.x+Math.cos(a)*r*1.1,p.y+Math.sin(a)*r*1.1); c.arc(p.x+Math.cos(a)*r*.55,p.y+Math.sin(a)*r*.55,r*.55,0,TAU); } c.fill(); c.stroke(); },
+    bubble(c,p,k){ const r=p.size*(.8+k*.6); c.fillStyle="rgba(110,190,90,.35)"; c.strokeStyle="#2f6b2c"; c.lineWidth=1.4; c.beginPath(); c.arc(p.x,p.y,r,0,TAU); c.fill(); c.stroke(); c.beginPath(); c.arc(p.x-r*.3,p.y-r*.3,r*.25,0,TAU); c.stroke(); },
+    plus(c,p,k){ const s=p.size, y=p.y-k*14; c.lineCap="square"; for (const [col,w] of [[ink,s*.8],[p.color,s*.45]]) { c.strokeStyle=col; c.lineWidth=w; c.beginPath(); c.moveTo(p.x-s,y); c.lineTo(p.x+s,y); c.moveTo(p.x,y-s); c.lineTo(p.x,y+s); c.stroke(); } },
+    star(c,p,k){ c.fillStyle=p.color; c.strokeStyle=ink; c.lineWidth=1.8; path(c,p.x,p.y,10,p.size*(.6+k),p.size*.3*(1+k),p.seed+k*2); c.fill(); c.stroke(); }
+  };
+  draw.dust = draw.poof;
+  const bossFx = [];
+  const big = (b,col) => { if (bossFx.length>7) bossFx.shift(); bossFx.push({x:b.x,y:b.y,r:b.radius,col,t:now()}); };
+  wrap(ParticlePool.prototype,"render",function(o,c,...a){
+    const mine = this.items.filter(p => p.active && draw[p.type]);
+    for (const p of mine) p.active=false;
+    o.call(this,c,...a);
+    for (const p of mine) { p.active=true; const k=Math.min(1,Math.max(0,1-p.life/p.maxLife)); c.save(); c.globalAlpha=1-k*k; draw[p.type](c,p,k); c.restore(); }
+    const t=now();
+    for (const f of bossFx) { const k=(t-f.t)/1.2; if (k<0||k>=1) continue;
+      for (let i=0;i<3;i++) { const q=k*1.5-i*.25; if (q>0&&q<1) ring(c,f.x,f.y,f.r+q*190,f.col,5*(1-q)+1,1-q); }
+      c.save(); c.globalAlpha=1-k; c.fillStyle=f.col; for (let i=0;i<14;i++) { const g=i*2.4, d=f.r+k*150*(1+(i%3)*.3); path(c,f.x+Math.cos(g)*d,f.y+Math.sin(g)*d,8,7*(1-k)+1,3,g+k*5); c.fill(); } c.restore(); }
+  });
+  /* wind-up: reads boss timers, never changes them */
+  wrap(Boss.prototype,"render",function(o,c,...a){
+    const n=this.mini?1:this.ph; let w=0;
+    if (this.act && !this.step) w=1;
+    else for (let i=0;i<n;i++) if (BOSSES[this.k][6][i] && this.cd[i]<.6) w=Math.max(w,1-this.cd[i]/.6);
+    if (w>0) { const t=now(), r=this.radius;
+      ring(c,this.x,this.y,r*(2.6-1.3*((t*2.5)%1)),"#b3201a",3,.35+.5*w);
+      c.save(); c.fillStyle="#b3201a"; c.font="bold 26px sans-serif"; c.textAlign="center"; c.globalAlpha=.5+.5*w; c.fillText("!",this.x,this.y-r-14+Math.sin(t*20)*2); c.restore(); }
+    const e=(now()-(this.born||0))/.8; c.save();
+    if (e<1) { const s=1+(1-e)*(1-e)*.9; c.globalAlpha=Math.min(1,e*2); c.translate(this.x,this.y); c.scale(s,s); c.translate(-this.x,-this.y); }
+    o.call(this,c,...a); c.restore();
+  });
+  wrap(Boss.prototype,"init",function(o,...a){ o.apply(this,a); big(this,"#5a4636"); return this; });
+  wrap(Boss.prototype,"enter",function(o,...a){ big(this,"#7b2f8f"); return o.apply(this,a); });
+  wrap(BossSystem.prototype,"win",function(o,at){ big(at,"#d9a726"); big(at,"#a8362b"); return o.call(this,at); });
+  /* walk tilt and attack lunge for player, enemies, companions */
+  wrap(ProjectilePool.prototype,"spawn",function(o,...a){ const p=o.apply(this,a), pl=Game.fxPlayer; if (p && !p.isEnemy && pl && Math.hypot(p.x-pl.x,p.y-pl.y)<45) { pl.atkAt=now(); pl.atkA=Math.atan2(p.vy,p.vx); } return p; });
+  wrap(Game.prototype,"updatePlaying",function(o,dt){ Game.fxPlayer=this.player; return o.call(this,dt); });
+  for (const C of [Player,Enemy,Companion]) wrap(C.prototype,"render",function(o,c,...a){
+    const t=now(), moved=Math.hypot(this.x-(this.px??this.x), this.y-(this.py??this.y))>.3; if (moved) this.movedAt=t; this.px=this.x; this.py=this.y;
+    const walk=t-(this.movedAt||0)<.1 ? Math.sin(t*13+(this.seed||0))*.09 : 0, k=(t-(this.atkAt||0))/.16, l=k<1?Math.sin(k*Math.PI)*5:0;
+    const br=C===Companion?Math.sin(t*4)*.05:0;
+    c.save(); c.translate(this.x+Math.cos(this.atkA||0)*l, this.y+Math.sin(this.atkA||0)*l); c.rotate(walk); c.scale(1+br,1-br); c.translate(-this.x,-this.y);
+    o.call(this,c,...a); c.restore();
+  });
+}
+
+window.addEventListener("DOMContentLoaded", () => {
             const game = new Game("gameCanvas");
             game.start();
         });
