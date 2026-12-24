@@ -609,6 +609,8 @@
                 }
             }
             spawn(x, y, amount, color = "#23201c", isCrit = false, prefix = "") {
+                // the setting hides hit, heal and block numbers, not reward or summon messages
+                if (this.saves && this.saves.data.dmgNumbers === false && !/^(GOLD|RAISED|NO SOULS)/.test(prefix)) return;
                 const d = this.items[this.cursor];
                 this.cursor = (this.cursor + 1) % this.items.length;
                 d.active = true;
@@ -1065,6 +1067,46 @@
             ctx.restore();
         }
 
+        // Turn from angle a toward angle b the short way round, smoothly and frame-rate independent
+        function turnToward(a, b, rate, dt) {
+            const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+            return a + d * Math.min(1, dt * rate);
+        }
+
+        // Movement styles. f = forward speed factor, s = sideways factor, lift = visual hop in px.
+        // t is each unit's own clock (random start), d is the distance to what it is moving at.
+        const GAIT = { f: 1, s: 0, lift: 0 };
+        function gait(id, t, d) {
+            let f = 1, s = 0, lift = 0, c;
+            switch (id) {
+                case "blueSlime": case "greenSlime": c = Math.max(0, Math.sin(t * 5)); f = 0.25 + 2.35 * c; lift = c * 7; break; // hop
+                case "wolf": // prowl round you, then pounce
+                    if (d < 190) { c = t % 2.2; if (c < 1.3) { f = 0.3; s = 1; } else f = 1.9; }
+                    break;
+                case "goblin": f = 0.9; s = Math.max(-1, Math.min(1, Math.sin(t * 4) * 3)) * 0.7; break; // zigzag
+                case "bigSpider": c = t % 1; if (c < 0.65) { f = 1.5; s = Math.sin(t * 17) * 0.45; } else f = 0.05; break; // skitter, freeze
+                case "orc": c = Math.max(0, Math.sin(t * 1.8)); f = 0.7 + 0.95 * c * c * c; break; // surging march
+                case "stoneGolem": c = Math.abs(Math.sin(t * 2.6)); f = 0.3 + 1.1 * c; lift = c * 2.5; break; // stomp
+                case "vampire": c = t % 2.6; if (c > 2.25) f = 2.5; else { f = 0.8; s = Math.sin(t * 2.4) * 0.8; } break; // glide, dash
+                case "demon": s = Math.sin(t * 1.3) * 0.85; f = 0.95 + 0.25 * Math.cos(t * 2.6); break; // swoops
+                case "dragon": s = Math.sin(t * 0.9) * 0.55; f = 1 + 0.35 * Math.sin(t * 1.8); lift = 3 + Math.sin(t * 3) * 3; break; // soar
+                case "skeleton": c = t % 1.6; if (c < 0.6) s = 0.8; else if (c > 0.8 && c < 1.4) s = -0.8; f = 0.85 + 0.3 * Math.abs(Math.sin(t * 7)); break; // rattling shuffle
+                case "goblinShaman": s = Math.sin(t * 6) * 0.6; lift = Math.abs(Math.sin(t * 6)) * 4; break; // dance
+                case "bandit": s = Math.sin(t * 0.8) > 0 ? 0.75 : -0.75; break; // circle strafe, switching sides
+                case "scorpion": c = t % 1.5; if (c < 0.3) s = 1.4; else if (c > 0.75 && c < 1.05) s = -1.4; break; // side darts
+                case "witch": s = Math.sin(t * 1.4) * 0.9; f = 1 + 0.3 * Math.sin(t * 2.8); lift = 4 + Math.sin(t * 2.8) * 4; break; // broom loops
+                case "hydra": s = Math.sin(t * 0.7) * 0.35; f = 0.85 + 0.3 * Math.abs(Math.sin(t * 2)); break; // lumber
+                case "boss0": f = 1 + 0.45 * Math.sin(t * 2.6); break; // ooze pulses
+                case "boss1": c = Math.max(0, Math.sin(t * 3)); f = 0.45 + 1.7 * c; lift = c * 5; break; // heavy stomps
+                case "boss2": s = Math.sin(t * 0.8) * 0.7; lift = 5 + Math.sin(t * 2) * 5; break; // hovering drift
+                case "boss3": s = Math.sin(t * 1.2) * 0.55; f = 1 + 0.25 * Math.sin(t * 2.4); break; // wide sweeps
+                case "boss4": s = Math.sin(t * 0.45) > 0 ? 0.6 : -0.6; lift = 3 + Math.sin(t * 1.3) * 3; break; // slow orbit
+                case "boss5": c = t % 1.8; if (c < 0.25) s = 1.6; else if (c > 0.9 && c < 1.15) s = -1.6; break; // blinking sidesteps
+            }
+            GAIT.f = f; GAIT.s = s; GAIT.lift = lift;
+            return GAIT;
+        }
+
         class Companion {
             constructor() {
                 this.id = null;
@@ -1088,12 +1130,16 @@
                 this.slamTimer = 1.8;
                 this.shoveTimer = 1.5;
                 this.bobPhase = 0;
+                this.angle = 0;
             }
 
             update(dt, player, game) {
                 if (!this.id) return;
                 this.bobPhase += dt * 5.0;
+                const up = game.saveManager.getCompanionLevel(this.id) - 1, pw = 1 + up * 0.12, cd = 1 - up * 0.05;
                 if (this.attackTimer > 0) this.attackTimer -= dt;
+                const ox0 = this.x, oy0 = this.y;
+                let look = null; // what this companion wants to face this frame
 
                 const followX = player.x - Math.cos(player.facingAngle) * 44;
                 const followY = player.y - Math.sin(player.facingAngle) * 44 - 10;
@@ -1103,13 +1149,13 @@
                     const distFromPlayer = Math.hypot(this.x - player.x, this.y - player.y);
                     if (target && distFromPlayer < 220) {
                         const dx = target.x - this.x, dy = target.y - this.y, d = Math.hypot(dx, dy) || 1;
-                        this.angle = Math.atan2(dy, dx);
+                        look = target;
                         if (d > target.radius + 14) {
                             this.x += (dx / d) * 265 * dt;
                             this.y += (dy / d) * 265 * dt;
                         } else if (this.attackTimer <= 0) {
-                            this.attackTimer = 0.65;
-                            const dmg = 10 + player.stats.attackDamage * 0.5 + player.stats.level;
+                            this.attackTimer = 0.65 * cd;
+                            const dmg = (10 + player.stats.attackDamage * 0.5 + player.stats.level) * pw;
                             const died = target.takeDamage(dmg);
                             game.recordDamage(dmg);
                             game.dmgNumbers.spawn(target.x, target.y, dmg, "#f2b27c");
@@ -1121,23 +1167,23 @@
                         const dx = followX - this.x, dy = followY - this.y;
                         this.x += dx * Math.min(1, dt * 6);
                         this.y += dy * Math.min(1, dt * 6);
-                        if (Math.hypot(dx, dy) > 4) this.angle = Math.atan2(dy, dx);
                     }
                 } else if (this.id === "elfFairy") {
                     const ox = player.x + Math.cos(this.bobPhase * 0.55) * 48;
                     const oy = player.y + Math.sin(this.bobPhase * 0.55) * 34 - 14;
                     this.x += (ox - this.x) * Math.min(1, dt * 7);
                     this.y += (oy - this.y) * Math.min(1, dt * 7);
+                    look = game.findNearestEnemy(300);
 
                     if (this.attackTimer <= 0) {
-                        const target = game.findNearestEnemy(300);
+                        const target = look;
                         if (target) {
-                            this.attackTimer = 0.95;
+                            this.attackTimer = (0.95) * cd;
                             const a = Math.atan2(target.y - this.y, target.x - this.x);
                             game.projectilePool.spawn(
                                 this.x, this.y, Math.cos(a) * 460, Math.sin(a) * 460,
-                                8 + player.stats.abilityDamage * 0.25 + player.stats.level, false,
-                                { style: "arcaneBolt", color: "#2d8a6d", radius: 5 }
+                                (8 + player.stats.abilityDamage * 0.25 + player.stats.level) * pw, false,
+                                { style: "arcaneBolt", color: "#2d8a6d", radius: 5, noLunge: true }
                             );
                             game.audio.playCompanion("fairyShot");
                         }
@@ -1145,8 +1191,8 @@
 
                     this.shieldTimer -= dt;
                     if (this.shieldTimer <= 0) {
-                        this.shieldTimer = 12.0;
-                        player.companionShield = Math.max(player.companionShield, 15 + player.stats.level * 2);
+                        this.shieldTimer = 12.0 * cd;
+                        player.companionShield = Math.max(player.companionShield, (15 + player.stats.level * 2) * pw);
                         game.particles.spawnRing(player.x, player.y, 16, 42, "#2d8a6d", 0.4, 2.4);
                         game.audio.playCompanion("fairyShield");
                     }
@@ -1158,7 +1204,8 @@
                         const o = orbs[i];
                         if (!o.active) continue;
                         const dx = player.x - o.x, dy = player.y - o.y, d = Math.hypot(dx, dy);
-                        if (d < 300 && d > 1) {
+                        if (d < 300 + up * 40 && d > 1) {
+                            if (!look || Math.hypot(o.x - this.x, o.y - this.y) < Math.hypot(look.x - this.x, look.y - this.y)) look = o;
                             o.x += (dx / d) * 380 * dt;
                             o.y += (dy / d) * 380 * dt;
                         }
@@ -1174,8 +1221,9 @@
                         const p = projs[i];
                         if (!p.active || !p.isEnemy) continue;
                         const d = Math.hypot(p.x - player.x, p.y - player.y);
-                        if (d < 92 && this.attackTimer <= 0) {
-                            this.attackTimer = Math.max(0.7, 1.6 - player.stats.level * 0.03);
+                        if (d < 220 && !look) look = p;
+                        if (d < 92 + up * 6 && this.attackTimer <= 0) {
+                            this.attackTimer = Math.max(0.7, 1.6 - player.stats.level * 0.03) * cd;
                             p.active = false;
                             game.particles.burst(p.x, p.y, "#9b72b5", 4, "spark", 70, 3);
                             game.particles.spawnLine(this.x, this.y, p.x, p.y, "#6f3c80", 0.14, 1.8);
@@ -1185,6 +1233,7 @@
                 } else if (this.id === "floatingHand") {
                     this.x += (followX - this.x) * Math.min(1, dt * 6.5);
                     this.y += (followY - this.y) * Math.min(1, dt * 6.5);
+                    look = game.findNearestEnemy(200);
                     this.shoveTimer -= dt;
                     if (this.shoveTimer <= 0) {
                         const enemies = game.enemyPool.items;
@@ -1193,14 +1242,14 @@
                             const e = enemies[i];
                             if (!e.active) continue;
                             const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy) || 1;
-                            if (d < 100) {
+                            if (d < 100 + up * 8) {
                                 e.x += (dx / d) * 60;
                                 e.y += (dy / d) * 60;
                                 shoved = true;
                             }
                         }
                         if (shoved) {
-                            this.shoveTimer = 3.0;
+                            this.shoveTimer = 3.0 * cd;
                             game.particles.spawnRing(player.x, player.y, 18, 108, "#5e4c3e", 0.3, 2.6);
                             game.audio.playCompanion("hand");
                         } else {
@@ -1211,16 +1260,18 @@
                     const dx = followX - this.x, dy = followY - this.y;
                     this.x += dx * Math.min(1, dt * 3.0);
                     this.y += dy * Math.min(1, dt * 3.0);
+                    const near = game.findNearestEnemy(260);
+                    if (near && Math.hypot(near.x - this.x, near.y - this.y) < 160 + near.radius) look = near;
                     this.slamTimer -= dt;
                     if (this.slamTimer <= 0) {
-                        this.slamTimer = 3.2;
-                        const dmg = 20 + player.stats.attackDamage + player.stats.level * 2;
+                        this.slamTimer = 3.2 * cd;
+                        const dmg = (20 + player.stats.attackDamage + player.stats.level * 2) * pw;
                         const enemies = game.enemyPool.items;
                         let hitAny = false;
                         for (let i = 0; i < enemies.length; i++) {
                             const e = enemies[i];
                             if (!e.active) continue;
-                            if (Math.hypot(e.x - this.x, e.y - this.y) < 115 + e.radius) {
+                            if (Math.hypot(e.x - this.x, e.y - this.y) < 115 + up * 6 + e.radius) {
                                 hitAny = true;
                                 const died = e.takeDamage(dmg);
                                 game.recordDamage(dmg);
@@ -1233,6 +1284,11 @@
                         if (hitAny) game.audio.playCompanion("golem");
                     }
                 }
+
+                // Face the target; otherwise face the way we're travelling; otherwise hold
+                const mx = this.x - ox0, my = this.y - oy0;
+                if (look) this.angle = turnToward(this.angle, Math.atan2(look.y - this.y, look.x - this.x), 12, dt);
+                else if (Math.hypot(mx, my) > 14 * dt) this.angle = turnToward(this.angle, Math.atan2(my, mx), 9, dt);
             }
 
             render(ctx, boilSeed = 0) {
@@ -1251,14 +1307,14 @@
         const SAVE_VERSION = 3;
 
         const PERM_UPGRADES = [
-            { id: "maxHp", name: "Max Health", desc: "+15 Max HP per level", maxLevel: 5, baseCost: 60, costStep: 50, abbr: "HP" },
-            { id: "maxMana", name: "Max Mana", desc: "+12 Max Mana per level", maxLevel: 5, baseCost: 35, costStep: 30, abbr: "MP" },
-            { id: "attackDamage", name: "Attack Dmg", desc: "+4 Attack Dmg per level", maxLevel: 5, baseCost: 50, costStep: 45, abbr: "AD" },
-            { id: "abilityDamage", name: "Ability Dmg", desc: "+6 Ability Dmg per level", maxLevel: 5, baseCost: 50, costStep: 45, abbr: "AP" },
-            { id: "moveSpeed", name: "Move Speed", desc: "+4% Move Speed per level", maxLevel: 5, baseCost: 45, costStep: 40, abbr: "SP" },
-            { id: "damageReduction", name: "Armor / DR", desc: "+2% Dmg Reduction per lv", maxLevel: 5, baseCost: 55, costStep: 50, abbr: "DR" },
-            { id: "lifesteal", name: "Lifesteal", desc: "+0.8% Lifesteal per level", maxLevel: 5, baseCost: 60, costStep: 55, abbr: "LS" },
-            { id: "goldGain", name: "Gold Gain", desc: "+10% Gold earned per lv", maxLevel: 5, baseCost: 80, costStep: 70, abbr: "GG" }
+            { id: "maxHp", name: "Max Health", desc: "+15 Max HP per level", baseCost: 60, costStep: 50, abbr: "HP" },
+            { id: "maxMana", name: "Max Mana", desc: "+12 Max Mana per level", baseCost: 35, costStep: 30, abbr: "MP" },
+            { id: "attackDamage", name: "Attack Dmg", desc: "+4 Attack Dmg per level", baseCost: 50, costStep: 45, abbr: "AD" },
+            { id: "abilityDamage", name: "Ability Dmg", desc: "+6 Ability Dmg per level", baseCost: 50, costStep: 45, abbr: "AP" },
+            { id: "moveSpeed", name: "Move Speed", desc: "+4% Move Speed per level", baseCost: 45, costStep: 40, abbr: "SP" },
+            { id: "damageReduction", name: "Armor / DR", desc: "+2% Dmg Reduction per lv", baseCost: 55, costStep: 50, abbr: "DR" },
+            { id: "lifesteal", name: "Lifesteal", desc: "+0.8% Lifesteal per level", baseCost: 60, costStep: 55, abbr: "LS" },
+            { id: "goldGain", name: "Gold Gain", desc: "+10% Gold earned per lv", baseCost: 80, costStep: 70, abbr: "GG" }
         ];
 
         class SaveManager {
@@ -1304,6 +1360,8 @@
                     unlockedCharacters: ["warrior"],
                     unlockedCompanions: [],
                     equippedCompanion: null,
+                    companionLevels: {},
+                    musicVol: 10, sfxVol: 10, autoRes: true, dmgNumbers: true,
                     upgrades: {
                         maxHp: 0, maxMana: 0, attackDamage: 0, abilityDamage: 0,
                         moveSpeed: 0, damageReduction: 0, lifesteal: 0, goldGain: 0
@@ -1339,6 +1397,11 @@
                             unlockedCompanions: Array.isArray(parsed.unlockedCompanions) ? Array.from(new Set(parsed.unlockedCompanions)) : [],
                             equippedCompanion: typeof parsed.equippedCompanion === "string" ? parsed.equippedCompanion : null,
                             upgrades: mergedUpgrades,
+                            companionLevels: Object.assign({}, parsed.companionLevels || {}),
+                            musicVol: Number.isFinite(parsed.musicVol) ? parsed.musicVol : 10,
+                            sfxVol: Number.isFinite(parsed.sfxVol) ? parsed.sfxVol : 10,
+                            autoRes: parsed.autoRes !== false,
+                            dmgNumbers: parsed.dmgNumbers !== false,
                             bestRun: Object.assign({}, def.bestRun, parsed.bestRun || {}),
                             unlockedAchievementIds: Array.isArray(parsed.unlockedAchievementIds) ? Array.from(new Set(parsed.unlockedAchievementIds)) : [],
                             stats: Object.assign({}, defStats, ps, {
@@ -1394,12 +1457,20 @@
                 this.data.equippedCompanion = this.data.equippedCompanion === compId ? null : compId;
                 this.save(); return true;
             }
+            getCompanionLevel(id) { return Math.min(10, (this.data.companionLevels || {})[id] || 1); }
+            getCompanionCost(id) { return 150 * this.getCompanionLevel(id); }
+            upgradeCompanion(id) {
+                const lv = this.getCompanionLevel(id), cost = this.getCompanionCost(id);
+                if (!this.isCompanionUnlocked(id) || lv >= 10 || this.data.gold < cost) return false;
+                this.data.gold -= cost; this.data.stats.totalGoldSpent += cost;
+                (this.data.companionLevels || (this.data.companionLevels = {}))[id] = lv + 1;
+                this.save(); return true;
+            }
             getUpgradeLevel(id) { return this.data.upgrades[id] || 0; }
             getUpgradeCost(upgDef) { return upgDef.baseCost + this.getUpgradeLevel(upgDef.id) * upgDef.costStep; }
             buyUpgrade(upgDef) {
                 const lv = this.getUpgradeLevel(upgDef.id);
-                if (lv >= upgDef.maxLevel) return false;
-                const cost = this.getUpgradeCost(upgDef);
+                                const cost = this.getUpgradeCost(upgDef);
                 if (this.data.gold < cost) return false;
                 this.data.gold -= cost;
                 this.data.stats.totalGoldSpent += cost;
@@ -1740,49 +1811,49 @@
         ];
 
         const ABILITY_UPGRADES = {
-            holySmite: [{ id: "cs_cnt", name: "More Light", abbr: "N+", desc: "+1 smite.", maxStacks: 3 },{ id: "cs_rad", name: "Wide Judgment", abbr: "R+", desc: "Larger smite radius.", maxStacks: 3 },{ id: "cs_echo", name: "Aftershock", abbr: "EC", desc: "Delayed second smite.", maxStacks: 2 },{ id: "cs_cd", name: "Swift Prayer", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 }],
-            undeadSummon: [{ id: "nc_cnt", name: "Grave Legion", abbr: "Z+", desc: "+5 resurrection cap.", maxStacks: 3 },{ id: "nc_pow", name: "Dark Vigor", abbr: "HP", desc: "Stronger thralls.", maxStacks: 3 },{ id: "nc_boom", name: "Corpse Burst", abbr: "EX", desc: "Thralls explode on death.", maxStacks: 2 },{ id: "nc_cd", name: "Quick Rites", abbr: "CD", desc: "-30% cooldown, faster thralls.", maxStacks: 2 }],
-            warWrath: [{ id: "ww_dur", name: "Long Rage", abbr: "D+", desc: "+2s rage. 4s downtime stays.", maxStacks: 3 },{ id: "ww_pow", name: "Blood Frenzy", abbr: "PW", desc: "Stronger boost.", maxStacks: 3 },{ id: "ww_drn", name: "Iron Will", abbr: "DR", desc: "Slower HP drain.", maxStacks: 2 },{ id: "ww_cd", name: "Restless", abbr: "CD", desc: "-30% CD, never below rage+4s.", maxStacks: 2 }],
-            holyDefense: [{ id: "hd_dur", name: "Long Vigil", abbr: "D+", desc: "+1.5s invulnerability.", maxStacks: 2 },{ id: "hd_cd", name: "Devotion", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 },{ id: "hd_heal", name: "Grace", abbr: "HL", desc: "Heal on activation.", maxStacks: 3 },{ id: "hd_burst", name: "Holy Burst", abbr: "BR", desc: "Burst hurts nearby foes on cast.", maxStacks: 3 }],
-            disciplinedStrike: [{ id: "ds_dur", name: "Deep Focus", abbr: "D+", desc: "+2s duration.", maxStacks: 3 },{ id: "ds_dmg", name: "Iron Fist", abbr: "DM", desc: "+20% strike damage.", maxStacks: 3 },{ id: "ds_prc", name: "Palm Wave", abbr: "PR", desc: "Flurry strikes pierce +2.", maxStacks: 2 },{ id: "ds_cd", name: "Meditation", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 }],
-            hexParalysis: [{ id: "hx_dur", name: "Lingering Hex", abbr: "D+", desc: "+2s stun.", maxStacks: 2 },{ id: "hx_vul", name: "Frailty", abbr: "VU", desc: "Stunned take +25% damage.", maxStacks: 1 },{ id: "hx_dot", name: "Rot Curse", abbr: "DT", desc: "Damage over time after stun.", maxStacks: 2 },{ id: "hx_cd", name: "Quick Curse", abbr: "CD", desc: "-30% cooldown.", maxStacks: 2 },{ id: "hx_con", name: "Hex Contagion", abbr: "HC", desc: "Stunned deaths spread the hex.", maxStacks: 2 },{ id: "hx_sip", name: "Cursed Siphon", abbr: "CS", desc: "Heal from damage to stunned.", maxStacks: 2 },{ id: "hx_sha", name: "Shattered Mind", abbr: "SX", desc: "Burst damage when stun ends.", maxStacks: 2 },{ id: "hx_mas", name: "Hex Mastery", abbr: "MA", desc: "Stunned kills cut hex cooldown.", maxStacks: 2 }],
+            holySmite: [{ id: "cs_cnt", name: "More Light", abbr: "N+", desc: "+1 smite.", maxStacks: Infinity },{ id: "cs_rad", name: "Wide Judgment", abbr: "R+", desc: "Larger smite radius.", maxStacks: Infinity },{ id: "cs_echo", name: "Aftershock", abbr: "EC", desc: "Delayed second smite.", maxStacks: Infinity },{ id: "cs_cd", name: "Swift Prayer", abbr: "CD", desc: "-30% cooldown.", maxStacks: Infinity }],
+            undeadSummon: [{ id: "nc_cnt", name: "Grave Legion", abbr: "Z+", desc: "+2 resurrection cap.", maxStacks: Infinity },{ id: "nc_pow", name: "Dark Vigor", abbr: "HP", desc: "Stronger thralls.", maxStacks: Infinity },{ id: "nc_boom", name: "Corpse Burst", abbr: "EX", desc: "Thralls explode on death.", maxStacks: Infinity },{ id: "nc_cd", name: "Quick Rites", abbr: "CD", desc: "-30% cooldown, faster thralls.", maxStacks: Infinity }],
+            warWrath: [{ id: "ww_dur", name: "Long Rage", abbr: "D+", desc: "+2s rage. 4s downtime stays.", maxStacks: Infinity },{ id: "ww_pow", name: "Blood Frenzy", abbr: "PW", desc: "Stronger boost.", maxStacks: Infinity },{ id: "ww_drn", name: "Iron Will", abbr: "DR", desc: "Slower HP drain.", maxStacks: Infinity },{ id: "ww_cd", name: "Restless", abbr: "CD", desc: "-30% CD, never below rage+4s.", maxStacks: Infinity }],
+            holyDefense: [{ id: "hd_dur", name: "Long Vigil", abbr: "D+", desc: "+1.5s invulnerability.", maxStacks: Infinity },{ id: "hd_cd", name: "Devotion", abbr: "CD", desc: "-30% cooldown.", maxStacks: Infinity },{ id: "hd_heal", name: "Grace", abbr: "HL", desc: "Heal on activation.", maxStacks: Infinity },{ id: "hd_burst", name: "Holy Burst", abbr: "BR", desc: "Burst hurts nearby foes on cast.", maxStacks: Infinity }],
+            disciplinedStrike: [{ id: "ds_dur", name: "Deep Focus", abbr: "D+", desc: "+2s duration.", maxStacks: Infinity },{ id: "ds_dmg", name: "Iron Fist", abbr: "DM", desc: "+20% strike damage.", maxStacks: Infinity },{ id: "ds_prc", name: "Palm Wave", abbr: "PR", desc: "Flurry strikes pierce +2.", maxStacks: Infinity },{ id: "ds_cd", name: "Meditation", abbr: "CD", desc: "-30% cooldown.", maxStacks: Infinity }],
+            hexParalysis: [{ id: "hx_dur", name: "Lingering Hex", abbr: "D+", desc: "+2s stun.", maxStacks: Infinity },{ id: "hx_vul", name: "Frailty", abbr: "VU", desc: "Stunned take +25% damage.", maxStacks: Infinity },{ id: "hx_dot", name: "Rot Curse", abbr: "DT", desc: "Damage over time after stun.", maxStacks: Infinity },{ id: "hx_cd", name: "Quick Curse", abbr: "CD", desc: "-30% cooldown.", maxStacks: Infinity },{ id: "hx_con", name: "Hex Contagion", abbr: "HC", desc: "Stunned deaths spread the hex.", maxStacks: Infinity },{ id: "hx_sip", name: "Cursed Siphon", abbr: "CS", desc: "Heal from damage to stunned.", maxStacks: Infinity },{ id: "hx_sha", name: "Shattered Mind", abbr: "SX", desc: "Burst damage when stun ends.", maxStacks: Infinity },{ id: "hx_mas", name: "Hex Mastery", abbr: "MA", desc: "Stunned kills cut hex cooldown.", maxStacks: Infinity }],
             swordSpin: [
-                { id: "ss_dur", name: "Endless Spin", abbr: "D+", desc: "+1.5s Sword Spin duration.", maxStacks: 3 },
-                { id: "ss_rad", name: "Wide Arc", abbr: "R+", desc: "+22px Sword Spin radius.", maxStacks: 3 },
-                { id: "ss_ls", name: "Blood Blade", abbr: "LS", desc: "+3% lifesteal while spinning.", maxStacks: 2 },
-                { id: "ss_cd", name: "Quick Recovery", abbr: "CD", desc: "-30% Sword Spin cooldown.", maxStacks: 2 }
+                { id: "ss_dur", name: "Endless Spin", abbr: "D+", desc: "+1.5s Sword Spin duration.", maxStacks: Infinity },
+                { id: "ss_rad", name: "Wide Arc", abbr: "R+", desc: "+22px Sword Spin radius.", maxStacks: Infinity },
+                { id: "ss_ls", name: "Blood Blade", abbr: "LS", desc: "+3% lifesteal while spinning.", maxStacks: Infinity },
+                { id: "ss_cd", name: "Quick Recovery", abbr: "CD", desc: "-30% Sword Spin cooldown.", maxStacks: Infinity }
             ],
             quickDash: [
-                { id: "qd_dist", name: "Long Step", abbr: "L+", desc: "+25% Quick Dash distance.", maxStacks: 3 },
-                { id: "qd_dmg", name: "Blade Rush", abbr: "DM", desc: "Dash damages enemies passed.", maxStacks: 2 },
-                { id: "qd_cd", name: "Swift Reset", abbr: "CD", desc: "-20% Quick Dash cooldown.", maxStacks: 3 },
-                { id: "qd_bleed", name: "Deep Cuts", abbr: "BL", desc: "+1 Bleed stack per dash hit.", maxStacks: 2 },
+                { id: "qd_dist", name: "Long Step", abbr: "L+", desc: "+25% Quick Dash distance.", maxStacks: Infinity },
+                { id: "qd_dmg", name: "Blade Rush", abbr: "DM", desc: "Dash damages enemies passed.", maxStacks: Infinity },
+                { id: "qd_cd", name: "Swift Reset", abbr: "CD", desc: "-20% Quick Dash cooldown.", maxStacks: Infinity },
+                { id: "qd_bleed", name: "Deep Cuts", abbr: "BL", desc: "+1 Bleed stack per dash hit.", maxStacks: Infinity },
                 { id: "qd_inv", name: "Shadow Veil", abbr: "IV", desc: "Brief invulnerability in dash.", maxStacks: 1 }
             ],
             woundHeal: [
-                { id: "wh_amt", name: "Deep Mend", abbr: "H+", desc: "+20% Wound Heal amount.", maxStacks: 3 },
-                { id: "wh_dr", name: "Thick Hide", abbr: "DR", desc: "+15% DR buff (+10% per stack) for 4s.", maxStacks: 2 },
-                { id: "wh_hot", name: "Vital Pulse", abbr: "RG", desc: "Regenerate HP over 5s.", maxStacks: 2 },
-                { id: "wh_cd", name: "Fast Mend", abbr: "CD", desc: "-20% Wound Heal cooldown.", maxStacks: 3 }
+                { id: "wh_amt", name: "Deep Mend", abbr: "H+", desc: "+20% Wound Heal amount.", maxStacks: Infinity },
+                { id: "wh_dr", name: "Thick Hide", abbr: "DR", desc: "+15% DR buff (+10% per stack) for 4s.", maxStacks: Infinity },
+                { id: "wh_hot", name: "Vital Pulse", abbr: "RG", desc: "Regenerate HP over 5s.", maxStacks: Infinity },
+                { id: "wh_cd", name: "Fast Mend", abbr: "CD", desc: "-20% Wound Heal cooldown.", maxStacks: Infinity }
             ],
             arrowBurst: [
-                { id: "ab_cnt", name: "Extra Arrows", abbr: "A+", desc: "+3 arrows per burst.", maxStacks: 3 },
-                { id: "ab_prc", name: "Bodkin Tips", abbr: "PR", desc: "Burst arrows pierce enemies.", maxStacks: 2 },
-                { id: "ab_spr", name: "Full Volley", abbr: "SP", desc: "Double wave burst ring.", maxStacks: 2 },
-                { id: "ab_cd", name: "Rapid Draw", abbr: "CD", desc: "-20% Arrow Burst cooldown.", maxStacks: 3 }
+                { id: "ab_cnt", name: "Extra Arrows", abbr: "A+", desc: "+3 arrows per burst.", maxStacks: Infinity },
+                { id: "ab_prc", name: "Bodkin Tips", abbr: "PR", desc: "Burst arrows pierce enemies.", maxStacks: Infinity },
+                { id: "ab_spr", name: "Full Volley", abbr: "SP", desc: "Double wave burst ring.", maxStacks: 1 },
+                { id: "ab_cd", name: "Rapid Draw", abbr: "CD", desc: "-20% Arrow Burst cooldown.", maxStacks: Infinity }
             ],
             elementalOrbit: [
-                { id: "eo_dur", name: "Sustained Orbit", abbr: "D+", desc: "+2s Elemental Orbit duration.", maxStacks: 3 },
-                { id: "eo_rad", name: "Wide Orbit", abbr: "R+", desc: "+24px orbit radius.", maxStacks: 3 },
-                { id: "eo_orb", name: "Extra Orbs", abbr: "O+", desc: "+2 orbiting elements.", maxStacks: 2 },
-                { id: "eo_cd", name: "Turbo Orbit", abbr: "CD", desc: "-20% cooldown & faster spin.", maxStacks: 2 }
+                { id: "eo_dur", name: "Sustained Orbit", abbr: "D+", desc: "+2s Elemental Orbit duration.", maxStacks: Infinity },
+                { id: "eo_rad", name: "Wide Orbit", abbr: "R+", desc: "+24px orbit radius.", maxStacks: Infinity },
+                { id: "eo_orb", name: "Extra Orbs", abbr: "O+", desc: "+2 orbiting elements.", maxStacks: Infinity },
+                { id: "eo_cd", name: "Turbo Orbit", abbr: "CD", desc: "-20% cooldown & faster spin.", maxStacks: Infinity }
             ],
             potionRush: [
-                { id: "pr_dur", name: "Potent Brew", abbr: "D+", desc: "+2s Potion Rush duration.", maxStacks: 3 },
-                { id: "pr_as", name: "Hyper Hands", abbr: "AS", desc: "+25% attack speed in Rush.", maxStacks: 2 },
-                { id: "pr_gas", name: "Caustic Fumes", abbr: "TX", desc: "+35% toxic gas damage.", maxStacks: 3 },
+                { id: "pr_dur", name: "Potent Brew", abbr: "D+", desc: "+2s Potion Rush duration.", maxStacks: Infinity },
+                { id: "pr_as", name: "Hyper Hands", abbr: "AS", desc: "+25% attack speed in Rush.", maxStacks: Infinity },
+                { id: "pr_gas", name: "Caustic Fumes", abbr: "TX", desc: "+35% toxic gas damage.", maxStacks: Infinity },
                 { id: "pr_inv", name: "Iron Elixir", abbr: "IV", desc: "Brief invulnerability at start.", maxStacks: 1 },
-                { id: "pr_cd", name: "Fast Brewing", abbr: "CD", desc: "-20% Potion Rush cooldown.", maxStacks: 3 }
+                { id: "pr_cd", name: "Fast Brewing", abbr: "CD", desc: "-20% Potion Rush cooldown.", maxStacks: Infinity }
             ]
         };
 
@@ -1808,7 +1879,7 @@
                 this.cooldown = this.baseCooldown; this.cooldownTimer = 0; this.activeTimer = 0; this.tickTimer = 0;
                 this.orbitAngle = 0; this.healFlash = 0; this.upgradeStacks = {}; this.hotTimer = 0; this.drBuffTimer = 0;
                 this.vfxTimer = 0;
-                this.smites = Array.from({ length: 16 }, () => ({ on: false }));
+                this.smites = Array.from({ length: 96 }, () => ({ on: false }));
                 this.zombies = Array.from({ length: 25 }, () => ({ on: false })); this.grave = []; this.shards = []; this.armed = false;
                 this.wardT = 0; this.staticT = 0;
             }
@@ -1834,13 +1905,37 @@
                     const b = z.body; z.cd -= dt; z.hurtCd -= dt; b.wobblePhase += dt * 4;
                     let foe = null, best = Infinity;
                     for (const e of game.enemyPool.items) if (e.active) { const d = Math.hypot(e.x - z.x, e.y - z.y) - e.radius; if (d < best) { best = d; foe = e; } }
-                    const tx = foe && best < 500 ? foe : player, d = Math.hypot(tx.x - z.x, tx.y - z.y) || 1;
-                    const range = z.ranged ? 200 : b.radius + 4, sp = Math.hypot(player.x - z.x, player.y - z.y) > 600 ? 420 : 130 + this.getStacks("nc_cd") * 30;
-                    if (d > tx.radius + (tx === foe ? range : 40)) { z.x += (tx.x - z.x) / d * sp * dt; z.y += (tx.y - z.y) / d * sp * dt; }
+                    const leash = Math.hypot(player.x - z.x, player.y - z.y);
+                    // too far from you: drop the chase and come back
+                    const tx = foe && best < 500 && leash <= 600 ? foe : player, d = Math.hypot(tx.x - z.x, tx.y - z.y) || 1;
+                    const range = z.ranged ? 200 : b.radius + 4, sp = (leash > 600 ? 420 : 130 + this.getStacks("nc_cd") * 30) * z.spd;
+                    const gapLeft = d - (tx.radius + (tx === foe ? range : z.gap)), ux = (tx.x - z.x) / d, uy = (tx.y - z.y) / d;
+                    b.lift = 0;
+                    if (gapLeft > 0) {
+                        b.mt += dt;
+                        const m = gait(b.def.id, b.mt, d);
+                        let f = 1, side = 0;
+                        // style only while there is ground to cover, and never slow enough to fall behind
+                        if (leash <= 600 && gapLeft > 24) { f = Math.max(0.6, m.f); side = m.s * b.side * 0.5; }
+                        b.lift = m.lift;
+                        const step = Math.min(gapLeft + 2, sp * f * dt);
+                        z.x += ux * step - uy * side * sp * dt; z.y += uy * step + ux * side * sp * dt;
+                    }
+                    // face the foe being fought, else the direction of travel
+                    if (tx === foe) b.face = turnToward(b.face, Math.atan2(foe.y - z.y, foe.x - z.x), 12, dt);
+                    else if (gapLeft > 0) b.face = turnToward(b.face, Math.atan2(uy, ux), 9, dt);
                     if (foe && best < range + 6 && z.cd <= 0) {
-                        z.cd = 0.8 - this.getStacks("nc_cd") * 0.15; game.recordDamage(z.dmg); game.dmgNumbers.spawn(foe.x, foe.y, z.dmg, "#5fbf5a");
-                        if (z.ranged) game.particles.spawnSiphon(z.x, z.y, foe.x, foe.y, "#5fbf5a");
-                        if (foe.takeDamage(z.dmg)) game.onEnemyKilled(foe, "zombie");
+                        z.cd = Math.max(0.25, 0.8 - this.getStacks("nc_cd") * 0.15);
+                        if (z.ranged) {
+                            const def = b.def, burst = def.burst || 1, aim = Math.atan2(foe.y - z.y, foe.x - z.x), v = def.projSpeed || 240;
+                            for (let k = 0; k < burst; k++) {
+                                const an = aim + (k - (burst - 1) / 2) * (def.spread || 0);
+                                game.projectilePool.spawn(z.x, z.y, Math.cos(an) * v, Math.sin(an) * v, z.dmg, false, { style: def.projStyle || "default", color: def.projColor, appliesSlow: !!def.appliesSlow, abilitySource: "zombie", noLunge: true });
+                            }
+                        } else {
+                            game.recordDamage(z.dmg); game.dmgNumbers.spawn(foe.x, foe.y, z.dmg, "#5fbf5a");
+                            if (foe.takeDamage(z.dmg)) game.onEnemyKilled(foe, "zombie");
+                        }
                     }
                     if (foe && best < b.radius + 6 && z.hurtCd <= 0 && !(foe.stunTimer > 0)) { z.hurtCd = 0.75; z.hp -= foe.contactDamage; }
                     for (const p of game.projectilePool.items) if (p.active && p.isEnemy && Math.hypot(p.x - z.x, p.y - z.y) < b.radius) { p.active = false; z.hp -= p.damage; }
@@ -1849,17 +1944,20 @@
                 }
                 if (this.id === "elementalOrbit") this.updateShards(dt, player, game);
             }
-            raiseCap() { return 10 + this.getStacks("nc_cnt") * 5; }
+            raiseCap() { return 5 + this.getStacks("nc_cnt") * 2; }
             raise(player, game) {
                 const q = game.saveManager.data.stats, pow = (1 + this.getStacks("nc_pow") * 0.35) * (player.stacks.pact ? 1.3 : 1);
                 let alive = this.zombies.filter(z => z.on).length, n = 0;
+                while (this.zombies.length < this.raiseCap()) this.zombies.push({ on: false });
                 for (const z of this.zombies) {
                     if (alive >= this.raiseCap() || !this.grave || !this.grave.length) break;
                     if (z.on) continue;
                     const g = this.grave.pop(), a = alive * 2.4, x = player.x + Math.cos(a) * 60, y = player.y + Math.sin(a) * 60;
                     z.body = z.body || new Enemy(); z.body.spawn(x, y, g.def, game.difficultyMult);
                     const hp = g.hp * pow;
-                    Object.assign(z, { on: true, x, y, hp, maxHp: hp, dmg: Math.max(g.dmg, 8 + player.stats.abilityDamage * 0.35) * pow, ranged: g.def.role === "ranged", cd: 0, hurtCd: 0 });
+                    Object.assign(z, { on: true, x, y, hp, maxHp: hp, dmg: Math.max(g.dmg, 8 + player.stats.abilityDamage * 0.35) * pow, ranged: g.def.role === "ranged", cd: 0, hurtCd: 0,
+                        spd: 0.85 + Math.random() * 0.3, gap: 28 + Math.random() * 34 });
+                    z.body.face = player.facingAngle;
                     alive++; n++; q.summons = (q.summons || 0) + 1;
                     game.particles.spawnRing(x, y, 8, 40, "#3f7d46", 0.4, 3);
                 }
@@ -2001,7 +2099,7 @@
                 if (this.id === "warWrath") {
                     const q = game.saveManager.data.stats, s = player.stats, m = 1.35 + this.getStacks("ww_pow") * 0.15;
                     player.speedMultiplier = m; player.attackSpeedMultiplier = m; q.wrathTime = (q.wrathTime || 0) + dt;
-                    if (s.hp > 1) s.hp = Math.max(1, s.hp - s.maxHp * 0.05 * (1 - this.getStacks("ww_drn") * 0.3) * dt);
+                    if (s.hp > 1) s.hp = Math.max(1, s.hp - s.maxHp * 0.05 * Math.max(0, 1 - this.getStacks("ww_drn") * 0.3) * dt);
                     if (this.vfxTimer <= 0) { this.vfxTimer = 0.1; game.particles.burst(player.x, player.y, "#c0392b", 1, "bubble", 60, 4); }
                     if (this.activeTimer <= 0) { if (s.hp <= 1) q.deathless = (q.deathless || 0) + 1; s.floor = 0; game.checkAchievements(); }
                 }
@@ -2466,7 +2564,17 @@
 
         class XpOrbPool {
             constructor(size = 100) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new XpOrb()); }
-            spawn(x, y, value) { for (let i = 0; i < this.items.length; i++) { const o = this.items[i]; if (!o.active) { o.spawn(x, y, value); return o; } } return null; }
+            spawn(x, y, value, player) {
+                let far = null, best = -1;
+                for (let i = 0; i < this.items.length; i++) {
+                    const o = this.items[i];
+                    if (!o.active) { o.spawn(x, y, value); return o; }
+                    const d = player ? (o.x - player.x) ** 2 + (o.y - player.y) ** 2 : 0;
+                    if (d > best) { best = d; far = o; }
+                }
+                // pool full: move the farthest orb here and add its XP, so nothing is ever lost
+                far.spawn(x, y, value + far.value); return far;
+            }
             clear() { for (let i = 0; i < this.items.length; i++) this.items[i].active = false; }
         }
 
@@ -2598,6 +2706,8 @@
                 this.xpValue = Math.round(def.xp * (1 + (diffMult - 1) * 0.25)); this.attackCooldown = 0; this.fireCooldown = 0.8 + Math.random() * 0.9;
                 this.stunTimer = 0; this.hexDot = 0; this.hitFlash = 0; this.wobblePhase = Math.random() * Math.PI * 2; this.seed = Math.random() * 1000;
                 this.poisonTimer = 0; this.slowTimer = 0; this.bleed = 0;
+                this.speed *= 0.85 + Math.random() * 0.3; this.mt = Math.random() * 20; this.side = Math.random() < 0.5 ? -1 : 1;
+                this.lift = 0; this.face = 0; this.echoAt = -9;
             }
             takeDamage(amount) {
                 if (this.stunTimer > 0) amount *= this.vuln;
@@ -2617,6 +2727,7 @@
                     if (this.takeDamage((this.poisonDps || 12) * dt)) { if (onKill) onKill(this); return; }
                 }
                 if (this.stunTimer > 0) {
+                    this.lift = 0;
                     this.stunTimer -= dt / Enemy.dur;
                     const sh = Enemy.g && Enemy.g.player.ability.getStacks("hx_sha");
                     if (this.stunTimer <= 0 && sh && this.takeDamage(Enemy.g.player.stats.abilityDamage * 0.6 * sh)) { if (onKill) onKill(this); return; }
@@ -2629,10 +2740,18 @@
                 const nx = dx / dist, ny = dy / dist;
                 this.face = Math.atan2(dy, dx);
 
-                if (this.def.role === "melee") { this.x += nx * effSpeed * dt; this.y += ny * effSpeed * dt; }
-                else {
-                    if (dist > this.def.prefMax) { this.x += nx * effSpeed * dt; this.y += ny * effSpeed * dt; }
-                    else if (dist < this.def.prefMin) { this.x -= nx * effSpeed * 0.85 * dt; this.y -= ny * effSpeed * 0.85 * dt; }
+                const ranged = this.def.role !== "melee";
+                this.mt += dt * (this.slowTimer > 0 ? 0.55 : 1);
+                const m = gait(this.def.id, this.mt, dist);
+                let f = m.f, side = m.s * this.side;
+                // far away, or touching you: walk straight so nothing stalls or slides past
+                if (dist > 600 || (!ranged && dist < this.radius + player.radius + 16)) { f = 1; side = 0; }
+                if (ranged) f *= dist > this.def.prefMax ? 1 : dist < this.def.prefMin ? -0.85 : 0; // preferred range is unchanged
+                this.lift = m.lift;
+                this.x += (nx * f - ny * side) * effSpeed * dt;
+                this.y += (ny * f + nx * side) * effSpeed * dt;
+
+                if (ranged) {
                     this.fireCooldown -= dt;
                     if (this.fireCooldown <= 0 && dist < 520) {
                         this.fireCooldown = 1 / this.def.fireRate;
@@ -2952,7 +3071,7 @@
 
                 this.particles.burst(enemy.x, enemy.y, "#4a433c", 5, "poof", 70, 8);
                 this.particles.burst(enemy.x, enemy.y, "#f2c94c", 3, "spark", 85, 3.5);
-                this.xpPool.spawn(enemy.x, enemy.y, enemy.xpValue);
+                this.xpPool.spawn(enemy.x, enemy.y, enemy.xpValue, this.player);
 
                 if (this.runKills > s.maxKillsInRun) s.maxKillsInRun = this.runKills;
                 this.checkAchievements();
@@ -2996,25 +3115,25 @@
             makeStatUpgradeCard() {
                 const lv = this.player.stats.level;
                 const pool = [
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${Math.round(18 + lv * 2.5)} Max HP`, abbr: "HP", desc: "Boosts maximum & current HP.", apply: () => { const v = Math.round(18 + lv * 2.5); this.player.stats.maxHp += v; this.player.stats.hp += v; } },
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${12 + lv} Max Mana`, abbr: "MP", desc: "Boosts max & current Mana.", apply: () => { const v = 12 + lv; this.player.stats.maxMana += v; this.player.stats.mana += v; } },
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+6% Move Speed`, abbr: "SP", desc: "Move faster across the map.", apply: () => { this.player.stats.moveSpeed = Math.round(Math.max(this.player.stats.moveSpeed, Math.min(360, this.player.stats.moveSpeed * 1.06))); } },
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+3% Dmg Reduction`, abbr: "DR", desc: "Take less incoming damage.", apply: () => { this.player.stats.damageReduction = Math.min(0.70, this.player.stats.damageReduction + 0.03); } },
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+1.2% Lifesteal`, abbr: "LS", desc: "Heal more on every hit.", apply: () => { this.player.stats.lifesteal = Math.min(0.12, this.player.stats.lifesteal + 0.012); } },
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${4 + Math.floor(lv * 0.5)} Attack Dmg`, abbr: "AD", desc: "Increases weapon damage.", apply: () => { this.player.stats.attackDamage += 4 + Math.floor(lv * 0.5); } },
-                    { typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name: `+${6 + lv} Ability Dmg`, abbr: "AP", desc: "Scales ability damage & heal.", apply: () => { this.player.stats.abilityDamage += 6 + lv; } }
-                ].concat([["+12% Attack Speed","AS","Attack faster.","attackSpeed",.12,2.5],["+10% Field of View","FV","See more of the map.","fov",.1,1.5],["+15% Heal Power","HL","All healing is stronger.","healPower",.15,2.5]].filter(c => this.player.stats[c[3]] < c[5]).map(([name,abbr,desc,k,v,max]) => ({ typeLabel: "STAT UPGRADE", color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply: () => { this.player.stats[k] = Math.min(max, this.player.stats[k] + v); } })));
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+${Math.round(18 + lv * 2.5)} Max HP`, abbr: "HP", desc: "Boosts maximum & current HP.", apply: () => { const v = Math.round(18 + lv * 2.5); this.player.stats.maxHp += v; this.player.stats.hp += v; } },
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+${12 + lv} Max Mana`, abbr: "MP", desc: "Boosts max & current Mana.", apply: () => { const v = 12 + lv; this.player.stats.maxMana += v; this.player.stats.mana += v; } },
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+6% Move Speed`, abbr: "SP", desc: "Move faster across the map.", apply: () => { this.player.stats.moveSpeed = Math.round(Math.max(this.player.stats.moveSpeed, Math.min(360, this.player.stats.moveSpeed * 1.06))); } },
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+3% Dmg Reduction`, abbr: "DR", desc: "Take less incoming damage.", apply: () => { this.player.stats.damageReduction = Math.max(this.player.stats.damageReduction, Math.min(0.70, this.player.stats.damageReduction + 0.03)); } },
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+1.2% Lifesteal`, abbr: "LS", desc: "Heal more on every hit.", apply: () => { this.player.stats.lifesteal = Math.max(this.player.stats.lifesteal, Math.min(0.12, this.player.stats.lifesteal + 0.012)); } },
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+${4 + Math.floor(lv * 0.5)} Attack Dmg`, abbr: "AD", desc: "Increases weapon damage.", apply: () => { this.player.stats.attackDamage += 4 + Math.floor(lv * 0.5); } },
+                    { typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name: `+${6 + lv} Ability Dmg`, abbr: "AP", desc: "Scales ability damage & heal.", apply: () => { this.player.stats.abilityDamage += 6 + lv; } }
+                ].concat([["+12% Attack Speed","AS","Attack faster.","attackSpeed",.12,2.5],["+10% Field of View","FV","See more of the map.","fov",.1,1.5],["+15% Heal Power","HL","All healing is stronger.","healPower",.15,2.5]].filter(c => this.player.stats[c[3]] < c[5]).map(([name,abbr,desc,k,v,max]) => ({ typeLabel: "STAT · UNLIMITED", color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply: () => { this.player.stats[k] = Math.min(max, this.player.stats[k] + v); } })));
                 { const p = this.player.stats, n = 3 + Math.floor(lv * 0.35), m = 4 + Math.floor(lv * 0.6);
                   const as = () => p.attackSpeed = Math.min(2.5, p.attackSpeed + 0.07), hp = () => p.healPower = Math.min(2.5, p.healPower + 0.09);
                   for (const [name, abbr, desc, apply] of [
                     ["Battle Trance", "BT", "+7% atk speed, +9% heal power.", () => { as(); hp(); }],
                     ["Arcane Sight", "AS", `+6% view, +${m} ability dmg.`, () => { p.fov = Math.min(1.5, p.fov + 0.06); p.abilityDamage += m; }],
                     ["Hexer's Focus", "HF", `+${m} ability dmg, +${8 + lv} mana, +0.5 regen.`, () => { p.abilityDamage += m; p.maxMana += 8 + lv; p.mana += 8 + lv; p.manaRegen += 0.5; }],
-                    ["Warlord's Grit", "WG", `+${n} attack dmg, +2% reduction.`, () => { p.attackDamage += n; p.damageReduction = Math.min(0.7, p.damageReduction + 0.02); }],
-                    ["Vital Siphon", "VS", "+0.7% lifesteal, +9% heal power.", () => { p.lifesteal = Math.min(0.12, p.lifesteal + 0.007); hp(); }],
+                    ["Warlord's Grit", "WG", `+${n} attack dmg, +2% reduction.`, () => { p.attackDamage += n; p.damageReduction = Math.max(p.damageReduction, Math.min(0.7, p.damageReduction + 0.02)); }],
+                    ["Vital Siphon", "VS", "+0.7% lifesteal, +9% heal power.", () => { p.lifesteal = Math.max(p.lifesteal, Math.min(0.12, p.lifesteal + 0.007)); hp(); }],
                     ["Swift Caster", "SC", "+7% atk speed, +3% move.", () => { as(); p.moveSpeed = Math.round(Math.max(p.moveSpeed, Math.min(360, p.moveSpeed * 1.03))); }]
                   ]) pool.push({ color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply }); }
-                pool.forEach(c => c.typeLabel = "STAT ∞");
+                pool.forEach(c => c.typeLabel = "STAT · UNLIMITED");
                 const taken = this.player.stacks;
                 for (const [id, name, abbr, desc, fn] of [
                     ["o_hp", "Titan Heart", "TH", "+25% Max HP.", p => { const v = Math.round(p.maxHp * 0.25); p.maxHp += v; p.hp += v; }],
@@ -3032,7 +3151,7 @@
                     ? (() => {
                         const sk = unownedSkills[Math.floor(Math.random() * unownedSkills.length)];
                         return {
-                            typeLabel: sk.inf ? "SKILL ∞" : "SKILL · ONCE", color: "#3d5e39", fill: "#e7f0e6", name: sk.name + (this.player.stacks[sk.id] ? ` Lv${this.player.stacks[sk.id] + 1}` : ""), abbr: sk.abbr, desc: sk.desc,
+                            typeLabel: sk.inf ? "SKILL · UNLIMITED" : "SKILL · ONCE", color: "#3d5e39", fill: "#e7f0e6", name: sk.name + (this.player.stacks[sk.id] ? ` Lv${this.player.stacks[sk.id] + 1}` : ""), abbr: sk.abbr, desc: sk.desc,
                             apply: () => {
                                 this.player.skills.add(sk.id);
                                 const p = this.player.stats; this.player.stacks[sk.id] = (this.player.stacks[sk.id] || 0) + 1;
@@ -3054,7 +3173,7 @@
                     ? (() => {
                         const upg = upgList[Math.floor(Math.random() * upgList.length)];
                         return {
-                            typeLabel: upg.maxStacks === Infinity ? "ABILITY ∞" : upg.maxStacks === 1 ? "ABILITY · ONCE" : `ABILITY x${upg.maxStacks}`, color: "#6e4b30", fill: "#f0e8df", name: upg.name, abbr: upg.abbr, desc: upg.desc,
+                            typeLabel: upg.maxStacks === 1 ? "ABILITY · ONCE" : "ABILITY · UNLIMITED", color: "#6e4b30", fill: "#f0e8df", name: upg.name, abbr: upg.abbr, desc: upg.desc,
                             apply: () => {
                                 ab.addUpgrade(upg.id);
                                 const st = this.saveManager.data.stats;
@@ -3108,7 +3227,7 @@
 
             resize() {
                 this.readSafeInsets();
-                this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+                this.dpr = Math.min(window.devicePixelRatio || 1, this.quality || 1.5);
                 this.width = window.innerWidth; this.height = window.innerHeight;
                 this.canvas.width = Math.floor(this.width * this.dpr);
                 this.canvas.height = Math.floor(this.height * this.dpr);
@@ -3241,8 +3360,8 @@
                     });
                     y += Math.ceil(list.length / cols) * ch;
                 };
-                section("ENEMIES", ENEMY_LIST.map(e => ({ seen: kills[e.id] > 0, name: e.name, tag: (e.role === "melee" ? "Melee" : "Ranged") + " \u2713", draw: (px, py) => { ctx.translate(px, py); drawMob(ctx, e.id, 17, Math.PI / 2, 0, false, 7); } })));
-                section("BOSSES", BOSSES.slice(0, 5).map((b, i) => ({ seen: bk.includes(i), name: b[0], tag: "Defeated \u2713", draw: (px, py) => Boss.prototype.render.call({ active: true, hz: [], k: i, radius: 14, seed: i * 9, wobblePhase: 0, hitFlash: 0, x: px, y: py }, ctx, 0) })));
+                section("ENEMIES", ENEMY_LIST.map(e => ({ seen: kills[e.id] > 0, name: e.name, tag: (e.role === "melee" ? "Melee" : "Ranged") + ", " + (kills[e.id] || 0) + " killed", draw: (px, py) => { ctx.translate(px, py); drawMob(ctx, e.id, 17, Math.PI / 2, 0, false, 7); } })));
+                section("BOSSES", BOSSES.slice(0, 5).map((b, i) => ({ seen: bk.includes(i), name: b[0], tag: "Killed: " + Math.max(1, (st.bossKills || {})[i] || 0), draw: (px, py) => Boss.prototype.render.call({ active: true, hz: [], k: i, radius: 14, seed: i * 9, wobblePhase: 0, hitFlash: 0, x: px, y: py }, ctx, 0) })));
                 this.bestMax = Math.max(0, y + this.shopScrollY + 8 - this.shopContentBottom);
                 this.shopScrollY = Math.min(this.shopScrollY, this.bestMax);
                 ctx.restore();
@@ -3334,7 +3453,11 @@
                             for (let i = 0; i < this.shopCompRects.length; i++) {
                                 const r = this.shopCompRects[i], c = COMPANIONS[i];
                                 if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
-                                    if (!this.saveManager.isCompanionUnlocked(c.id)) {
+                                    if (this.saveManager.isCompanionUnlocked(c.id) && pt.y >= r.y + r.h - 30 && pt.x > r.x + r.w / 2) {
+                                        if (this.saveManager.getCompanionLevel(c.id) >= 10) this.showShopFeedback(`${c.name} is at Lv 10!`);
+                                        else if (this.saveManager.upgradeCompanion(c.id)) { this.audio.playUi("buy"); this.showShopFeedback(`${c.name} is now Lv ${this.saveManager.getCompanionLevel(c.id)}!`); }
+                                        else { this.audio.playUi("error"); this.showShopFeedback("Not enough Gold!"); }
+                                    } else if (!this.saveManager.isCompanionUnlocked(c.id)) {
                                         if (this.saveManager.buyCompanion(c)) {
                                             this.audio.playUi("buy");
                                             this.showShopFeedback(`Unlocked & Equipped ${c.name}!`);
@@ -3418,8 +3541,7 @@
                         if (!this.shopDragMoved && this.shopPendingUpgradeIndex >= 0) {
                             const u = PERM_UPGRADES[this.shopPendingUpgradeIndex];
                             if (u) {
-                                if (this.saveManager.getUpgradeLevel(u.id) >= u.maxLevel) { this.audio.playUi("error"); this.showShopFeedback(`${u.name} is MAXED!`); }
-                                else if (this.saveManager.buyUpgrade(u)) { this.audio.playUi("buy"); this.showShopFeedback(`Upgraded ${u.name}!`); this.checkAchievements(); }
+                                if (this.saveManager.buyUpgrade(u)) { this.audio.playUi("buy"); this.showShopFeedback(`Upgraded ${u.name}!`); this.checkAchievements(); }
                                 else { this.audio.playUi("error"); this.showShopFeedback("Not enough Gold!"); }
                             }
                         }
@@ -3622,6 +3744,12 @@
                             const e = enemies[j]; if (!e.active) continue;
                             const dx = p.x - e.x, dy = p.y - e.y, hitD = p.radius + e.radius;
                             if (dx * dx + dy * dy <= hitD * hitD) {
+                                if (p.abilitySource === "zombie") {
+                                    p.active = false; if (p.appliesSlow) e.slowTimer = 1.2;
+                                    this.recordDamage(p.damage); this.dmgNumbers.spawn(e.x, e.y, p.damage, "#5fbf5a");
+                                    if (e.takeDamage(p.damage)) this.onEnemyKilled(e, "zombie");
+                                    break;
+                                }
                                 const died = e.takeDamage(p.damage);
                                 this.recordDamage(p.damage, p.isCrit);
                                 this.dmgNumbers.spawn(e.x, e.y, p.damage, p.isCrit ? "#ffae2b" : "#fffdf8", p.isCrit);
@@ -3927,15 +4055,15 @@
                         SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, { seed: 680 + i * 17 + boilSeed, strokeWidth: equipped ? 2.6 : 1.9, color: equipped ? c.accent : (unlocked ? "#3d5e39" : "#23201c"), fill: equipped ? c.fill : (unlocked ? "#edf5eb" : "#fffdf8") });
                         drawCompanionSprite(ctx, c.id, r.x + r.w * 0.2, r.y + 20, 11, 0, Math.sin(this.elapsed * 3 + i) * 1.4, 700 + i * 11);
                         SketchDrawer.text(ctx, c.name, r.x + r.w * 0.38, r.y + 13, Math.max(10.5, Math.min(13, r.w * 0.072)), "#23201c", "left");
-                        SketchDrawer.text(ctx, c.role, r.x + r.w * 0.38, r.y + 27, Math.max(9, Math.min(11, r.w * 0.056)), c.accent, "left", "middle", false);
+                        SketchDrawer.text(ctx, unlocked ? `${c.role}, Lv ${this.saveManager.getCompanionLevel(c.id)}` : c.role, r.x + r.w * 0.38, r.y + 27, Math.max(9, Math.min(11, r.w * 0.056)), c.accent, "left", "middle", false);
                         SketchDrawer.fitText(ctx, c.desc, r.x + 9, r.y + 37, r.w - 18, r.h - 66);
 
-                        if (equipped) {
-                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: c.accent, fill: "#d5efe4" });
-                            SketchDrawer.text(ctx, "EQUIPPED", r.x + r.w * 0.5, r.y + r.h - 15, 10.5, c.accent);
-                        } else if (unlocked) {
-                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: "#3d5e39", fill: "#edf5eb" });
-                            SketchDrawer.text(ctx, "EQUIP", r.x + r.w * 0.5, r.y + r.h - 15, 10.5, "#2c6b42");
+                        if (unlocked) {
+                            const bw = r.w / 2 - 9, by = r.y + r.h - 25, lv = this.saveManager.getCompanionLevel(c.id), cost = this.saveManager.getCompanionCost(c.id), can = lv < 10 && this.saveManager.data.gold >= cost;
+                            SketchDrawer.rect(ctx, r.x + 6, by, bw, 20, { seed: 710 + i, strokeWidth: 1.6, color: equipped ? c.accent : "#3d5e39", fill: equipped ? "#d5efe4" : "#edf5eb" });
+                            SketchDrawer.text(ctx, equipped ? "ON ✓" : "EQUIP", r.x + 6 + bw / 2, by + 10, 10, equipped ? c.accent : "#2c6b42");
+                            SketchDrawer.rect(ctx, r.x + r.w / 2 + 3, by, bw, 20, { seed: 715 + i, strokeWidth: 1.4, color: can ? "#7a5812" : "#8c8277", fill: can ? "#f7e5a8" : "#e8e2d5" });
+                            SketchDrawer.text(ctx, lv >= 10 ? "MAX" : `▲ ${cost}G`, r.x + r.w / 2 + 3 + bw / 2, by + 10, 10, can ? "#5e430b" : "#4f473e");
                         } else {
                             SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
                             SketchDrawer.drawCoin(ctx, r.x + r.w * 0.5 - 24, r.y + r.h - 15, 6.2, 730 + i);
@@ -3950,12 +4078,12 @@
                     for (let i = 0; i < PERM_UPGRADES.length; i++) {
                         const u = PERM_UPGRADES[i], r = this.shopUpgradeRects[i], ry = r.y - this.shopScrollY;
                         if (ry + r.h < this.shopContentTop - 10 || ry > this.shopContentBottom + 10) continue;
-                        const lv = this.saveManager.getUpgradeLevel(u.id), maxed = lv >= u.maxLevel;
+                        const lv = this.saveManager.getUpgradeLevel(u.id), maxed = false;
                         const cost = maxed ? 0 : this.saveManager.getUpgradeCost(u), canAfford = !maxed && this.saveManager.data.gold >= cost;
                         SketchDrawer.rect(ctx, r.x, ry, r.w, r.h, { seed: 700 + i * 13 + boilSeed, strokeWidth: 1.8, color: maxed ? "#3d5e39" : "#23201c", fill: maxed ? "#edf5eb" : "#fffdf8" });
                         SketchDrawer.rect(ctx, r.x + 8, ry + 8, 30, r.h - 16, { seed: 720 + i, strokeWidth: 1.5, color: "#2e548a", fill: "#e6edf7" });
                         SketchDrawer.text(ctx, u.abbr, r.x + 23, ry + r.h * 0.51, 12, "#2e548a");
-                        SketchDrawer.text(ctx, `${u.name} (${lv}/${u.maxLevel})`, r.x + 46, ry + r.h * 0.36, 12, "#23201c", "left");
+                        SketchDrawer.text(ctx, `${u.name} (Lv ${lv})`, r.x + 46, ry + r.h * 0.36, 12, "#23201c", "left");
                         SketchDrawer.text(ctx, u.desc, r.x + 46, ry + r.h * 0.68, 9.5, "#3d362f", "left", "middle", false);
                         if (maxed) SketchDrawer.text(ctx, "MAX", r.x + r.w - 30, ry + r.h * 0.51, 11.5, "#2c6b42");
                         else {
@@ -4180,11 +4308,40 @@
                 const dt = Math.min((timestamp - this.lastTime) / 1000, 0.05);
                 this.lastTime = timestamp;
                 if (!this.isHidden) {
+                    this.adaptQuality(timestamp);
                     this.update(dt);
                     const boilSeed = Math.floor(this.elapsed * 8) * 3.17;
                     this.render(boilSeed);
                 }
                 this.rafId = requestAnimationFrame((t) => this.loop(t));
+            }
+            adaptQuality(now) {
+                if (this.saveManager.data.autoRes === false) { this.setQuality(2.5); return; }
+                // Auto resolution applies to runs only; menus, shop and other screens stay sharp.
+                const state = this.stateMachine.current;
+                if (state !== GameStates.PLAYING) {
+                    this.frameAt = 0;
+                    if (state !== GameStates.LEVEL_UP) this.setQuality(2.5); // level-up keeps the run's resolution
+                    return;
+                }
+                if (!this.frameAt) { this.avgGap = 16.7; this.scaledAt = now; this.setQuality(this.runQ || 1.5); }
+                const gap = now - (this.frameAt || now); this.frameAt = now;
+                if (gap <= 0 || gap > 200) return;
+                this.avgGap = (this.avgGap || 16.7) * 0.95 + gap * 0.05;
+                const q = this.quality || 1.5, wait = now - (this.scaledAt || 0);
+                let next = q;
+                if (this.avgGap > 18.5 && wait > 1500) next = Math.max(0.75, q - 0.25);
+                else if (this.avgGap < 17.2 && wait > 8000) next = Math.min(1.5, q + 0.25);
+                if (next === q) return;
+                this.scaledAt = now; this.runQ = next; this.setQuality(next);
+            }
+            setQuality(q) {
+                this.quality = q;
+                const d = Math.min(window.devicePixelRatio || 1, q);
+                if (d === this.dpr) return;
+                this.dpr = d;
+                this.canvas.width = Math.floor(this.width * d); this.canvas.height = Math.floor(this.height * d);
+                this.ctx.setTransform(d, 0, 0, d, 0, 0);
             }
             start() { this.lastTime = performance.now(); this.rafId = requestAnimationFrame((t) => this.loop(t)); }
         }
@@ -4274,7 +4431,7 @@ class Boss extends Enemy {
     const b = BOSSES[k];
     Object.assign(this, { active:true, k, x, y, mini, radius: b[1]*(mini && k<5 ? 0.62 : 1), hp, maxHp:hp, contactDamage:Math.round(b[3]*dm), speed:b[4], dm, ph:1,
       def:{id:"boss"+k, tier:0, role:"melee"}, xpValue:0, attackCooldown:0, attackInterval:1, hitFlash:0, stunTimer:0, stunGuard:0, hexDot:0, vuln:1, poisonTimer:0, slowTimer:0,
-      cd:[2.5,3,3], shot:2, act:null, t:0, inv:0, buff:0, did:0, split:false, seed:Math.random()*900, wobblePhase:0 });
+      spdMul:0.94+Math.random()*0.12, mt:Math.random()*20, side:Math.random()<0.5?-1:1, lift:0, cd:[2.5,3,3], shot:2, act:null, t:0, inv:0, buff:0, did:0, split:false, seed:Math.random()*900, wobblePhase:0 });
     return this;
   }
   takeDamage(a){
@@ -4293,6 +4450,7 @@ class Boss extends Enemy {
     this.wobblePhase += dt*3;
     if (this.poisonTimer > 0) { this.poisonTimer -= dt; if (this.takeDamage((this.poisonDps||12)*dt)) return onKill(this); }
     // stun: capped at 1.2s, then 6s of resistance
+    this.lift = 0;
     if (this.stunTimer > 0) {
       if (this.stunGuard > 0 && !this.stunned) this.stunTimer = 0;
       else { this.stunned = true; this.stunTimer = Math.min(this.stunTimer, 1.2) - dt; if (this.stunTimer > 0) return;
@@ -4307,7 +4465,10 @@ class Boss extends Enemy {
     this.contactDamage = Math.round(BOSSES[k][3]*this.dm*(od?1.4:1)); this.attackInterval = od?0.7:1;
     if (this.act) return this.acting(dt, pl, a);
     let dir = 1; if (BOSSES[k][5] && d < 360) dir = d < 230 ? -0.6 : 0;
-    const v = d > 600 ? sp*2.8 : sp*dir; this.x += dx/d*v*dt; this.y += dy/d*v*dt;
+    this.mt += dt * (this.slowTimer > 0 ? 0.75 : 1);
+    const m = gait("boss"+k, this.mt, d), far = d > 600, touch = !BOSSES[k][5] && d < this.radius+pl.radius+16;
+    const v = far ? sp*2.8 : sp*dir*this.spdMul*(touch ? 1 : m.f), side = far || touch ? 0 : m.s*this.side*sp*this.spdMul;
+    this.lift = m.lift; this.x += (dx*v - dy*side)/d*dt; this.y += (dy*v + dx*side)/d*dt;
     if (d > 700) return;
     if (BOSSES[k][5] && (this.shot -= dt) <= 0) { this.shot = k===5?0.8:1.7; S.shoot(this, a, 300, this.contactDamage*0.7, k===2?"bolt":"void"); }
     const n = this.mini ? 1 : this.ph;
@@ -4395,7 +4556,9 @@ class BossSystem {
   constructor(g){ this.g = g; this.list = []; for (let i=0;i<8;i++) { const b = new Boss(this); this.list.push(b); g.enemyPool.items.push(b); }
     this.hz = []; for (let i=0;i<100;i++) this.hz.push({on:false}); this.reset(); }
   reset(){ this.on = false; this.next = 20; this.idx = 0; this.queue = []; this.stun = 0; this.dot = 0; this.dotT = 0; this.tick = 0; this.kx = this.ky = 0; this.reward = false;
-    for (const b of this.list) b.active = false; for (const h of this.hz) h.on = false; }
+    for (const b of this.list) b.active = false; for (const h of this.hz) h.on = false;
+    // drop boss banners left from the last run (achievement banners stay)
+    const g = this.g; if (g.toastQueue) g.toastQueue = g.toastQueue.filter(t => t.tier !== "BOSS"); if (g.activeToast && g.activeToast.tier === "BOSS") g.activeToast = null; }
   free(){ return this.list.find(b => !b.active); }
   toast(name){ this.g.toastQueue.push({name, tier:"BOSS", color:"#9c2b22", bg:"#fbeee8", border:"#9c2b22", reward:0}); }
   add(o){ const h = this.hz.find(h => !h.on); if (h) { for (const key in h) delete h[key]; Object.assign(h, o, {on:true}); } }
@@ -4523,7 +4686,10 @@ class BossSystem {
       return killed.call(this, e, src);
     }
     this.particles.burst(e.x, e.y, "#4a433c", 24, "poof", 180, 14);
-    if (!e.mini && !this.boss.list.some(b => b.active && !b.mini)) this.boss.win(e);
+    if (!e.mini && !this.boss.list.some(b => b.active && !b.mini)) {
+      const st = this.saveManager.data.stats; (st.bossKills || (st.bossKills = {}))[e.k] = (st.bossKills[e.k] || 0) + 1;
+      this.boss.win(e); this.saveManager.save();
+    }
   };
 }
 
@@ -4715,6 +4881,7 @@ function skillTray(g, ctx, seed) {
   });
   /* wind-up: reads boss timers, never changes them */
   wrap(Boss.prototype,"render",function(o,c,...a){
+    if (!this.active) return; // dead or reset bosses must not leave warnings behind
     const n=this.mini?1:this.ph; let w=0;
     if (this.act && !this.step) w=1;
     else for (let i=0;i<n;i++) if (BOSSES[this.k][6][i] && this.cd[i]<.6) w=Math.max(w,1-this.cd[i]/.6);
@@ -4728,8 +4895,153 @@ function skillTray(g, ctx, seed) {
   wrap(Boss.prototype,"init",function(o,...a){ o.apply(this,a); big(this,"#5a4636"); return this; });
   wrap(Boss.prototype,"enter",function(o,...a){ big(this,"#7b2f8f"); return o.apply(this,a); });
   wrap(BossSystem.prototype,"win",function(o,at){ big(at,"#d9a726"); big(at,"#a8362b"); return o.call(this,at); });
+/* ===== PERFORMANCE: sprite cache + off-screen culling ===== */
+{ const paint = drawMob, cache = new Map();
+  drawMob = function(ctx, id, r, ang, t, flash, seed) {
+    const turn = Math.PI / 12, a = ((Math.round(ang / turn) % 24) + 24) % 24,
+      step = ((Math.round(t / (Math.PI / 2)) % 4) + 4) % 4, boil = Math.floor(Math.abs(seed)) & 1,
+      k = Math.min(2, (Enemy.g && Enemy.g.dpr) || 1.5), key = `${id}|${r}|${a}|${step}|${flash ? 1 : 0}|${boil}|${k}`;
+    const half = Math.ceil(r * 2.6 + 8);
+    let c = cache.get(key);
+    if (!c) {
+      c = document.createElement("canvas"); c.width = c.height = Math.ceil(half * 2 * k);
+      const g = c.getContext("2d"); g.scale(k, k); g.translate(half, half);
+      paint(g, id, r, a * turn, step * Math.PI / 2, flash, 11 + boil * 37);
+      if (cache.size >= 500) cache.delete(cache.keys().next().value);
+    } else cache.delete(key);
+    cache.set(key, c);
+    ctx.drawImage(c, -half, -half, half * 2, half * 2);
+  };
+  const draw = Enemy.prototype.render;
+  Enemy.prototype.render = function(ctx, boil) {
+    const g = Enemy.g;
+    if (g && g.stateMachine.current === GameStates.PLAYING) {
+      const f = g.player.stats.fov, m = this.radius * 4;
+      if (Math.abs(this.x - g.camera.x) > g.width * f / 2 + m || Math.abs(this.y - g.camera.y) > g.height * f / 2 + m) return;
+    }
+    return draw.call(this, ctx, boil);
+  };
+}
+
+/* ===== SETTINGS ===== */
+{ const G = Game.prototype, A = AudioManager.prototype, draw = G.render, start = G.start, unlock = A.unlock;
+  A.applyVolumes = function() {
+    if (!this.musicGain) return;
+    const d = this.saveManager.data;
+    this.musicGain.gain.value = d.musicVol / 10; this.sfxGain.gain.value = 2.2 * d.sfxVol / 10;
+  };
+  A.unlock = function() { const fresh = !this.ctx; unlock.call(this); if (fresh) this.applyVolumes(); };
+
+  const canShow = g => g.stateMachine.current === GameStates.MENU && !g.tutorialVisible && !g.quitOverlayVisible;
+  const gearBox = g => ({ x: g.width - 46 - Math.max(16, (g.safeInsets.right || 0) + 12), y: g.height - 46 - Math.max(16, (g.safeInsets.bottom || 0) + 12), w: 46, h: 46 });
+  const layout = g => {
+    const w = Math.min(g.width - 32, 340), h = 298, x = (g.width - w) / 2, y = Math.max(8, (g.height - h) / 2), R = x + w - 16;
+    return { panel: { x, y, w, h }, hits: {
+      musicDown: { x: R - 140, y: y + 56, w: 36, h: 36 }, musicUp: { x: R - 36, y: y + 56, w: 36, h: 36 },
+      sfxDown: { x: R - 140, y: y + 104, w: 36, h: 36 }, sfxUp: { x: R - 36, y: y + 104, w: 36, h: 36 },
+      auto: { x: R - 76, y: y + 152, w: 76, h: 36 }, nums: { x: R - 76, y: y + 200, w: 76, h: 36 }, close: { x: x + w / 2 - 60, y: y + 248, w: 120, h: 36 } } };
+  };
+  const inside = (b, p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+  const box = (c, b, label, seed, fill = "#fffdf8") => {
+    SketchDrawer.rect(c, b.x, b.y, b.w, b.h, { seed, strokeWidth: 1.8, color: "#23201c", fill });
+    SketchDrawer.text(c, label, b.x + b.w / 2, b.y + b.h / 2, 14, "#23201c");
+  };
+
+  G.render = function(boil) {
+    draw.call(this, boil);
+    if (!canShow(this)) { this.settingsOpen = false; return; }
+    const c = this.ctx, b = gearBox(this), cx = b.x + 23, cy = b.y + 23;
+    SketchDrawer.rect(c, b.x, b.y, b.w, b.h, { seed: 930 + boil, strokeWidth: 1.8, color: "#23201c", fill: "#fffdf8" });
+    const teeth = [];
+    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, r = i % 4 < 2 ? 16 : 11.5; teeth.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+    SketchDrawer.poly(c, teeth, { seed: 931 + boil, wobble: 0.6, strokeWidth: 1.8, color: "#23201c", fill: "#e8d7b7" });
+    SketchDrawer.circle(c, cx, cy, 4.5, { seed: 932 + boil, strokeWidth: 1.8, color: "#23201c", fill: "#fffdf8" });
+    if (!this.settingsOpen) return;
+    const { panel: P, hits: H } = layout(this), d = this.saveManager.data;
+    c.fillStyle = "rgba(35,32,28,0.5)"; c.fillRect(0, 0, this.width, this.height);
+    SketchDrawer.rect(c, P.x, P.y, P.w, P.h, { seed: 940 + boil, strokeWidth: 2.6, color: "#23201c", fill: "#fbf7ef", doublePass: true });
+    SketchDrawer.text(c, "SETTINGS", P.x + P.w / 2, P.y + 28, 20, "#23201c");
+    for (const [name, key, dn, up] of [["Music", "musicVol", H.musicDown, H.musicUp], ["SFX", "sfxVol", H.sfxDown, H.sfxUp]]) {
+      SketchDrawer.text(c, name, P.x + 16, dn.y + 18, 13, "#23201c", "left");
+      box(c, dn, "-", 941); box(c, up, "+", 942);
+      SketchDrawer.text(c, `${d[key] * 10}%`, (dn.x + up.x + 36) / 2, dn.y + 18, 13, "#23201c");
+    }
+    SketchDrawer.text(c, "Auto resolution", P.x + 16, H.auto.y + 18, 13, "#23201c", "left");
+    box(c, H.auto, d.autoRes ? "ON" : "OFF", 943, d.autoRes ? "#d5efe4" : "#e8e2d5");
+    const nums = d.dmgNumbers !== false;
+    SketchDrawer.text(c, "Floating numbers", P.x + 16, H.nums.y + 18, 13, "#23201c", "left");
+    box(c, H.nums, nums ? "ON" : "OFF", 945, nums ? "#d5efe4" : "#e8e2d5");
+    box(c, H.close, "CLOSE", 944);
+  };
+
+  G.start = function() {
+    const out = start.apply(this, arguments);
+    this.dmgNumbers.saves = this.saveManager;
+    let swallow = false;
+    window.addEventListener("pointerdown", e => {
+      if (e.target !== this.canvas) return;
+      swallow = false;
+      if (!canShow(this)) return;
+      const pt = this.getCanvasPoint(e);
+      if (!this.settingsOpen && !inside(gearBox(this), pt)) return;
+      e.stopImmediatePropagation(); e.preventDefault(); swallow = true;
+      this.audio.unlock();
+      if (!this.settingsOpen) { this.settingsOpen = true; this.audio.playUi("select"); return; }
+      const H = layout(this).hits, d = this.saveManager.data, hit = Object.keys(H).find(k => inside(H[k], pt));
+      if (!hit) return;
+      if (hit === "close") this.settingsOpen = false;
+      else if (hit === "nums") d.dmgNumbers = d.dmgNumbers === false;
+      else if (hit === "auto") { d.autoRes = !d.autoRes; this.scaledAt = performance.now(); this.avgGap = 16.7; this.setQuality(d.autoRes ? 1.5 : 2.5); }
+      else {
+        const key = hit.startsWith("music") ? "musicVol" : "sfxVol";
+        d[key] = Math.max(0, Math.min(10, d[key] + (hit.endsWith("Up") ? 1 : -1)));
+        this.audio.applyVolumes();
+      }
+      this.saveManager.save(); this.audio.playUi("select");
+    }, true);
+    window.addEventListener("pointerup", e => { if (swallow) { e.stopImmediatePropagation(); swallow = false; } }, true);
+    window.addEventListener("keydown", e => {
+      if (!this.settingsOpen) return;
+      e.stopImmediatePropagation();
+      if (e.key === "Escape") this.settingsOpen = false;
+    }, true);
+    return out;
+  };
+}
+
+/* ===== CROWD SEPARATION ===== */
+{ const G = Game.prototype, up = G.updatePlaying;
+  G.updatePlaying = function(dt){
+    up.call(this, dt);
+    if (this.tutorialVisible || this.stateMachine.current !== GameStates.PLAYING) return;
+    const list = [];
+    for (const e of this.enemyPool.items) if (e.active) list.push({ o: e, r: e.radius, w: e.isBoss ? 0 : 1 });
+    for (const z of this.player.ability.zombies || []) if (z.on) list.push({ o: z, r: z.body.radius, w: 1 });
+    list.sort((a, b) => a.o.x - b.o.x);
+    let maxR = 0; for (const it of list) if (it.r > maxR) maxR = it.r;
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const A = list[i], B = list[j], min = (A.r + B.r) * 0.9, total = A.w + B.w;
+        if (B.o.x - A.o.x > (A.r + maxR) * 0.9) break;
+        let dx = B.o.x - A.o.x, dy = B.o.y - A.o.y;
+        if (!total || Math.abs(dx) >= min || Math.abs(dy) >= min) continue;
+        let d = Math.hypot(dx, dy);
+        if (d >= min) continue;
+        if (d < 0.01) { dx = Math.cos(j * 2.4); dy = Math.sin(j * 2.4); d = 1; }
+        const push = Math.max(0, min - Math.hypot(B.o.x - A.o.x, B.o.y - A.o.y)) / total, ux = dx / d, uy = dy / d;
+        A.o.x -= ux * push * A.w; A.o.y -= uy * push * A.w;
+        B.o.x += ux * push * B.w; B.o.y += uy * push * B.w;
+      }
+    for (const z of this.player.ability.zombies || []) if (z.on) { z.body.x = z.x; z.body.y = z.y; }
+  };
+}
+
   /* walk tilt and attack lunge for player, enemies, companions */
-  wrap(ProjectilePool.prototype,"spawn",function(o,...a){ const p=o.apply(this,a), pl=Game.fxPlayer; if (p && !p.isEnemy && pl && Math.hypot(p.x-pl.x,p.y-pl.y)<45) { pl.atkAt=now(); pl.atkA=Math.atan2(p.vy,p.vx); } return p; });
+  /* hop / hover: shifts the finished sprite, so the sprite cache gets no new entries */
+  for (const C of [Enemy,Boss]) wrap(C.prototype,"render",function(o,c,...a){
+    const h=this.lift||0; if (!h) return o.call(this,c,...a);
+    c.save(); c.translate(0,-h); o.call(this,c,...a); c.restore();
+  });
+  wrap(ProjectilePool.prototype,"spawn",function(o,...a){ const p=o.apply(this,a), pl=Game.fxPlayer; if (p && !p.isEnemy && !(a[6] && a[6].noLunge) && pl && Math.hypot(p.x-pl.x,p.y-pl.y)<45) { pl.atkAt=now(); pl.atkA=Math.atan2(p.vy,p.vx); } return p; });
   wrap(Game.prototype,"updatePlaying",function(o,dt){ Game.fxPlayer=this.player; return o.call(this,dt); });
   for (const C of [Player,Enemy,Companion]) wrap(C.prototype,"render",function(o,c,...a){
     const t=now(), moved=Math.hypot(this.x-(this.px??this.x), this.y-(this.py??this.y))>.3; if (moved) this.movedAt=t; this.px=this.x; this.py=this.y;
@@ -4740,6 +5052,128 @@ function skillTray(g, ctx, seed) {
   });
 }
 
+/* ===== GUIDEBOOK ===== */
+{ const st = document.createElement("style"); st.textContent = `
+#book{position:fixed;inset:0;z-index:9;background:#f4efe6;color:#23201c;display:flex;flex-direction:column;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));font:14px/1.45 "Courier New",monospace}
+#book button{font:bold 14px "Courier New",monospace;color:#23201c;background:#fffdf8;border:2px solid #23201c;border-radius:12px 5px 14px 4px/5px 13px 4px 12px;min-height:44px;padding:6px 12px;touch-action:manipulation}
+#book nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}#book nav button{flex:1 1 auto}#book button.on{background:#e8d7b7}
+#book main{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+#book main>button{display:block;width:100%;text-align:left;margin:0 0 6px}#book small{display:block;font-weight:normal}
+#book h2{font-size:18px;margin:10px 0}#book li{margin:0 0 8px 18px}@media(max-height:500px){#book nav{flex-wrap:nowrap;overflow-x:auto;flex-shrink:0}}`;
+document.head.appendChild(st);
+
+// Numbers for behaviour that is written inline in the game logic.
+const SK = {
+ zealot:"+0.2 attack speed (cap 2.5). Taken once.", eagle:"+0.15 view (cap 1.5) and your shots live 25% longer. Once.",
+ blessed:"+0.2 heal power (cap 2.5). Each kill: 8% chance to heal 4% max HP × heal power. Once.", pact:"Thralls raised afterwards get ×1.3 HP and damage (Necromancer). Once.",
+ ward:"Every 10s, raises your shield to 5 + 10 per stack. It does not add on top of a bigger shield. No stack limit.",
+ executioner:"+15% damage per stack to stunned enemies or those below 30% HP. Normal enemies only, not bosses. No limit.",
+ retribution:"When an enemy's contact gets through your shield: 30% chance to hit it for ability dmg × stacks. No limit.",
+ static:"Every 2s, shocks within radius 90 for 25% ability dmg per stack. No limit.",
+ multishot:"Fire 2 shots, each doing 65% damage (130% total). Once.", piercing:"+2 pierce (melee 2→4, ranged 0→2). Once.",
+ ricochet:"A shot bounces once to another foe within 200. Once.", explosive:"A hit deals 35% of its damage to others within 64. Once.",
+ chainLightning:"A hit arcs 35% of its damage to up to 2 others within 130. Once.", toxicCoating:"Shot hits poison for 3s. See Status: Poison. Once.",
+ frostTouch:"Shot hits slow for 1.2s. See Status: Slow. Once.", vampiricStrike:"+2% lifesteal on shot hits. Lifesteal is capped at 6% max HP per second. Once.",
+ orbitingShield:"Orbits at 54. Deals 90% attack dmg (min 10), once per 0.4s per enemy. It does not block shots. Once.",
+ thorns:"On contact, returns 150% of the damage that got past your shield, before armour (min 8). Once.",
+ criticalStrike:"Each attack: 20% chance for ×2 damage. Once.", knockback:"Shot hits push 14 (bosses 1). Once.",
+ homing:"Shots steer (4 radians/s) to the nearest foe within 260. Once.", berserk:"Basic attacks deal +40% below 40% HP. The red ring only appears below 35%. Once.",
+ amp:"+15% damage per stack to stunned, poisoned or slowed foes. No limit.", echo:"Hitting a stunned non-boss for over 8 damage: 15% chance of +1s stun (max 12s), at most every 2s per foe. Once.",
+ conduit:"Each kill: +3 mana and −0.2s ability cooldown (not below 2s left; not War Wrath). Once.", mark:"+25% damage to stunned foes or those below 35% HP. Once.",
+ momentum:"Killing a stunned, poisoned or slowed foe: +20% move and attack speed for 2s. Once.", master:"Stun, poison and slow on normal enemies last 30% longer (not bosses or Bleed). +10% damage to afflicted foes. Once.",
+ focus:"Casting above 50% mana: +30% ability dmg for that cast. Once.", rhythm:"Dealing damage trims 0.15s off cooldown, at most every 0.25s (not below 2s left; not War Wrath). Once.",
+ vital:"Extra mana per second: 1 + 50 × lifesteal + 2 × (heal power − 1). Once.", glass:"×1.25 attack and ability dmg, ×0.85 max HP, applied to your values when taken. Once.",
+ secondWind:"Once per run, lethal damage leaves you at 40% max HP × heal power with 1.8s invulnerability." };
+const AB = {
+ swordSpin:["Spin radius 84; every 0.25s hits for 50% ability dmg (min 8), with lifesteal.","ss_dur:+1.5s","ss_rad:+22 radius","ss_ls:+3% lifesteal on spin hits","ss_cd:cooldown ×0.7 (floor 7s)"],
+ arrowBurst:["8 arrows in a ring, each 60% attack + 60% ability dmg.","ab_cnt:+3 arrows","ab_prc:+2 pierce","ab_spr:second wave","ab_cd:cooldown ×0.8 (floor half base)"],
+ woundHeal:["Heals (15% max HP + 50% ability dmg) × heal power.","wh_amt:+20% heal","wh_dr:4s damage reduction: 5% + 10% per stack (total cap 75%)","wh_hot:5s regen of 1.2% max HP/s per stack × heal power","wh_cd:cooldown ×0.8 (floor half base)"],
+ quickDash:["Dash (175 + half ability dmg, ability part max 100) in 0.15s. Each foe passed gains 1 Bleed.","qd_dist:+25% distance","qd_dmg:hits for ability dmg × (0.55 + 0.35 per stack)","qd_cd:cooldown ×0.8 (floor half base)","qd_bleed:+1 Bleed","qd_inv:0.35s invulnerability"],
+ potionRush:["Move speed ×2. Leaves gas (3s, radius 28) dealing 60% ability dmg per second.","pr_dur:+2s","pr_as:+25% attack speed","pr_gas:+35% gas damage","pr_inv:1.5s invulnerability","pr_cd:cooldown ×0.8 (floor half base)"],
+ elementalOrbit:["4 orbs at radius 72: 50% ability dmg (min 10), 0.35s per foe, knockback 70 (bosses 6), lifesteal, block shots. When it ends they fly outward, hitting for 3× ability dmg (min 40).","eo_dur:+2s","eo_rad:+24 radius","eo_orb:+2 orbs","eo_cd:cooldown ×0.8 (floor half base), faster spin"],
+ holySmite:["3 smites on random foes in view after about 0.35s; radius 62, 220% ability dmg.","cs_cnt:+1 smite","cs_rad:+16 radius","cs_echo:second strike at 30% damage per stack","cs_cd:cooldown ×0.7"],
+ undeadSummon:["Raises recent kills (not bosses) as thralls. Cap 5.","nc_cnt:+2 cap","nc_pow:+35% thrall HP and damage","nc_boom:a dying thrall explodes (radius 80) for ability dmg × stacks","nc_cd:cooldown ×0.7; thralls move and attack faster"],
+ warWrath:["6s: damage, move and attack speed ×1.35. Drains 5% max HP/s, never below 1 HP. Cooldown is at least duration + 4s.","ww_dur:+2s","ww_pow:+0.15 to the multiplier","ww_drn:30% less drain","ww_cd:cooldown ×0.7 (downtime stays 4s)"],
+ holyDefense:["3s invulnerability.","hd_dur:+1.5s","hd_cd:cooldown ×0.7","hd_heal:heals (8 + 15% ability dmg) × heal power per stack","hd_burst:hits within 130 for 70% ability dmg per stack"],
+ disciplinedStrike:["6s flurry: attack speed ×6 (max 18 attacks/s).","ds_dur:+2s","ds_dmg:+20% attack damage","ds_prc:+2 pierce","ds_cd:cooldown ×0.7"],
+ hexParalysis:["Stuns every enemy on screen for 6s (bosses 1.2s).","hx_dur:+2s","hx_vul:stunned take +25%","hx_dot:after stun, 3s poison of 20% ability dmg/s per stack","hx_cd:cooldown ×0.7","hx_sip:heal 1.5% of damage to stunned foes per stack","hx_sha:when stun ends, 60% ability dmg per stack","hx_con:killing a stunned foe stuns up to 1 per stack within 130 for 1s + 0.5s per stack","hx_mas:stunned kills trim 0.3s cooldown per stack"] };
+const STATUS = [
+ ["Stun (enemy)","Debuff","Cannot move or attack. From Hex abilities and Paralytic Echo. Bosses: at most 1.2s, then immune for 6s."],
+ ["Poison (enemy)","Debuff","3s. Toxic Coating: 35% attack dmg per second (min 12). Re-hits refresh, no stacking. Rot Curse uses its own damage."],
+ ["Slow (enemy)","Debuff","45% slower (bosses 25%). Frost Touch or thrall shots, 1.2s, refreshes."],
+ ["Bleed (enemy)","Debuff","From Quick Dash. 3% of max HP per second per stack (bosses 0.4%). Never wears off and has no stack limit."],
+ ["Vulnerable (enemy)","Debuff","Frailty: +25% damage while stunned. Does not stack."],
+ ["Slow (you)","Debuff","35% slower. Enemy slowing shots 0.8s; bosses 2–3s. Longest one counts."],
+ ["Stun (you)","Debuff","You cannot move. From some boss attacks."],
+ ["Burn / ooze (you)","Debuff","Boss fire or ooze: 25% of the hit every 0.5s for 3s, plus 2s slow."],
+ ["Shield (you)","Buff","Absorbs damage first. Guardian Ward: 5 + 10 per stack. Companion: (15 + 2 × level) × its power. The larger one wins."],
+ ["Invulnerable (you)","Buff","No damage. Second Wind, Holy Defense, Shadow Veil, Iron Elixir."],
+ ["Haste (you)","Buff","Cursed Momentum: +20% move and attack speed for 2s."],
+ ["Damage reduction (you)","Buff","Thick Hide, 4s. Total reduction is capped at 75%; a hit always does at least 1."],
+ ["Ability buffs (you)","Buff","War Wrath, Potion Rush, flurry and others: see Abilities."]];
+
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+function entries(g, tab) {
+  if (tab === 0) return STATUS.map(s => [s[0], s[1], [s[2]]]);
+  if (tab === 1) return SKILL_POOL.map(s => [s.name, s.inf ? "Stacks without limit" : "Once per run", [SK[s.id] || s.desc, "Source: level-up skill card, any character."]]);
+  if (tab === 2) return CHARACTERS.map(c => { const a = c.abilityDef, info = AB[a.id] || [c.desc], extra = {};
+    info.slice(1).forEach(x => { const i = x.indexOf(":"); extra[x.slice(0,i)] = x.slice(i+1); });
+    return [a.name, c.name, [info[0], `Mana ${a.manaCost}. Cooldown ${a.cooldown}s.` + (a.duration ? ` Duration ${a.duration}s.` : ""),
+      ...(ABILITY_UPGRADES[a.id] || []).map(u => `${u.name}: ${u.id === "mastery" ? "+8 ability dmg, cooldown ×0.97 (floor 3s)" : extra[u.id] || u.desc} per stack. ${u.maxStacks === Infinity ? "No limit." : "Max " + u.maxStacks + "."}`)]]; });
+  if (tab === 3) { // sample the real card generator so values follow the code
+    const seen = {}, lv = 1, fake = Object.create(g); fake.player = { stats: { level: lv }, stacks: {}, skills: new Set() };
+    for (let i = 0; i < 400; i++) { const c = g.makeStatUpgradeCard.call(fake); seen[c.abbr + c.desc.replace(/\d+/g,"")] = c; }
+    return Object.values(seen).map(c => [c.name, "Stat card, no pick limit", [c.desc, "Numbers shown are for level 1; flat bonuses grow with your level.", "Caps from cards: attack speed 2.5, heal power 2.5, view 1.5, move 360, reduction 70%, lifesteal 12%."]]); }
+  const m = g.saveManager;
+  return PERM_UPGRADES.map(u => [u.name, `Level ${m.getUpgradeLevel(u.id)}`, [u.desc + ".", `Next level costs ${m.getUpgradeCost(u)} gold (${u.baseCost} + ${u.costStep} per level). No level limit.`, "Bought in the shop; applies to every character."]]);
+}
+const TABS = ["Status","Skills","Abilities","Stat cards","Permanent"];
+function openBook(g) {
+  g.settingsOpen = false; g.bookOpen = true;
+  const el = document.createElement("div"); el.id = "book";
+  el.innerHTML = `<nav>${TABS.map((t,i) => `<button data-t="${i}">${t}</button>`).join("")}<button data-x aria-label="Close guidebook">✕ Close</button></nav><main></main>`;
+  document.body.appendChild(el);
+  const main = el.lastChild; let tab = 0, list = [], scroll = 0, drag = null, moved = false;
+  const show = () => { list = entries(g, tab); main.innerHTML = list.map((e,i) => `<button data-e="${i}">${esc(e[0])}<small>${esc(e[1])}</small></button>`).join("");
+    el.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", +b.dataset.t === tab)); };
+  g.closeBook = () => { el.remove(); g.bookOpen = false; };
+  el.addEventListener("pointerdown", e => { moved = false; drag = e.pointerType === "mouse" ? { y: e.clientY, s: main.scrollTop } : null; });
+  el.addEventListener("pointermove", e => { if (drag && e.buttons && (moved || Math.abs(e.clientY - drag.y) > 6)) { moved = true; main.scrollTop = drag.s - e.clientY + drag.y; } });
+  el.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b || moved) return; const d = b.dataset;
+    if ("x" in d) return g.closeBook();
+    if (d.t) { tab = +d.t; show(); main.scrollTop = 0; }
+    else if (d.e) { const x = list[d.e]; scroll = main.scrollTop; main.innerHTML = `<button data-b>← Back</button><h2>${esc(x[0])}</h2><p>${esc(x[1])}</p><ul>${x[2].map(l => `<li>${esc(l)}</li>`).join("")}</ul>`; main.scrollTop = 0; }
+    else if ("b" in d) { show(); main.scrollTop = scroll; }
+    g.audio.playUi("select");
+  });
+  show();
+}
+const G = Game.prototype, draw = G.render, start = G.start;
+const free = g => g.stateMachine.current === GameStates.MENU && !g.tutorialVisible && !g.quitOverlayVisible;
+const box = g => ({ x: Math.max(16, (g.safeInsets.left || 0) + 12), y: g.height - 46 - Math.max(16, (g.safeInsets.bottom || 0) + 12) });
+G.render = function(boil) {
+  if (this.bookOpen) return; // canvas is fully covered
+  draw.call(this, boil);
+  if (!free(this) || this.settingsOpen) return;
+  const c = this.ctx, {x, y} = box(this), o = { seed: 960 + boil, strokeWidth: 1.8, color: "#23201c" };
+  SketchDrawer.rect(c, x, y, 46, 46, { ...o, fill: "#fffdf8" });
+  SketchDrawer.poly(c, [[x+8,y+12],[x+23,y+16],[x+38,y+12],[x+38,y+33],[x+23,y+37],[x+8,y+33]], { ...o, wobble: 0.6, fill: "#e8d7b7" });
+  SketchDrawer.line(c, x+23, y+16, x+23, y+37, 961 + boil, 0.6, 1.8, "#23201c");
+  for (const d of [20, 26]) { SketchDrawer.line(c, x+12, y+d, x+19, y+d+2, 962, 0.4, 1.2, "#23201c"); SketchDrawer.line(c, x+27, y+d+2, x+34, y+d, 963, 0.4, 1.2, "#23201c"); }
+};
+G.start = function() {
+  const out = start.apply(this, arguments);
+  window.addEventListener("pointerdown", e => {
+    if (e.target !== this.canvas || this.bookOpen || this.settingsOpen || !free(this)) return;
+    const p = this.getCanvasPoint(e), b = box(this);
+    if (p.x < b.x || p.x > b.x + 46 || p.y < b.y || p.y > b.y + 46) return;
+    e.stopImmediatePropagation(); e.preventDefault(); this.audio.unlock(); openBook(this);
+  }, true);
+  window.addEventListener("keydown", e => { if (!this.bookOpen) return; e.stopImmediatePropagation(); if (e.key === "Escape") this.closeBook(); }, true);
+  return out;
+};
+}
 window.addEventListener("DOMContentLoaded", () => {
             const game = new Game("gameCanvas");
             game.start();
