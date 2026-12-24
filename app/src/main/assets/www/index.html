@@ -913,7 +913,7 @@
 
         /**
          * ============================================================================
-         * 1D. ACHIEVEMENT SYSTEM (90 ACHIEVEMENTS)
+         * 1D. ACHIEVEMENT SYSTEM (96 ACHIEVEMENTS)
          * ============================================================================
          */
         const ACHIEVEMENT_TIERS = {
@@ -958,7 +958,7 @@
             { id: "r11", tier: "rare", name: "Untouchable Dash", desc: "Defeat 15 foes with Dash or Bleed.", goal: 15, val: s => s.abilityKills.quickDash || 0 },
             { id: "r12", tier: "rare", name: "Speed Demon", desc: "Defeat 25 with Rush or gas.", goal: 25, val: s => s.abilityKills.potionRush || 0 },
             { id: "r13", tier: "rare", name: "Second Life", desc: "Trigger Second Wind revive.", goal: 1, val: s => s.secondWindTriggers },
-            { id: "r14", tier: "rare", name: "Party of Six", desc: "Play runs with 3 different heroes.", goal: 3, val: s => (s.charsPlayed || []).length },
+            { id: "r14", tier: "rare", name: "Trio of Heroes", desc: "Play runs with 3 different heroes.", goal: 3, val: s => (s.charsPlayed || []).length },
             { id: "r15", tier: "rare", name: "Rich Survivor", desc: "Earn 2,000 Gold in total.", goal: 2000, val: s => s.totalGoldEarned },
 
             { id: "sr1", tier: "superRare", name: "Legend of the Horde", desc: "Defeat 3,000 enemies in total.", goal: 3000, val: s => s.totalKills },
@@ -968,13 +968,13 @@
             { id: "sr5", tier: "superRare", name: "Full Toolkit", desc: "Hold 10 different skills in a run.", goal: 10, val: s => s.maxSkillsInRun },
             { id: "sr6", tier: "superRare", name: "Unstoppable Force", desc: "Defeat 250 enemies in one run.", goal: 250, val: s => s.maxKillsInRun },
             { id: "sr7", tier: "superRare", name: "Iron Will", desc: "Survive 300 seconds in a run.", goal: 300, val: s => Math.floor(s.maxTime) },
-            { id: "sr8", tier: "superRare", name: "Collector of Heroes", desc: "Unlock all 6 playable characters.", goal: 6, val: (s, d) => d.unlockedCharacters.length },
+            { id: "sr8", tier: "superRare", name: "Collector of Heroes", desc: "Unlock 6 playable characters.", goal: 6, val: (s, d) => d.unlockedCharacters.length },
             { id: "sr9", tier: "superRare", name: "Meta Master", desc: "Buy 10 permanent upgrade tiers.", goal: 10, val: s => s.totalPermUpgradesBought },
             { id: "sr10", tier: "superRare", name: "Devastator", desc: "Deal 25,000 total damage.", goal: 25000, val: s => Math.floor(s.totalDamageDealt) },
 
             { id: "l1", tier: "legendary", name: "Ascended", desc: "Reach Level 50 in a single run.", goal: 50, val: s => s.maxLevel },
             { id: "l2", tier: "legendary", name: "The 10,000", desc: "Defeat 10,000 enemies in total.", goal: 10000, val: s => s.totalKills },
-            { id: "l3", tier: "legendary", name: "Master of All Trades", desc: "Reach Lv 20+ with all 6 heroes.", goal: 6, val: s => Object.values(s.charMaxLevel || {}).filter(lv => lv >= 20).length },
+            { id: "l3", tier: "legendary", name: "Master of All Trades", desc: "Reach Lv 20+ with 6 heroes.", goal: 6, val: s => Object.values(s.charMaxLevel || {}).filter(lv => lv >= 20).length },
             { id: "l4", tier: "legendary", name: "Dragon Dynasty", desc: "Defeat 25 Dragons in total.", goal: 25, val: s => s.killsByType.dragon || 0 },
             { id: "l5", tier: "legendary", name: "Apocalyptic Slayer", desc: "Defeat 1,000 enemies in one run.", goal: 1000, val: s => s.maxKillsInRun },
             { id: "x0", tier: "common", name: "Holy Vanguard", desc: "Play a run as Paladin.", goal: 1, val: s => s.charsPlayed.includes("paladin") ? 1 : 0 },
@@ -1009,14 +1009,20 @@
             { id: "y12", tier: "legendary", name: "Wrath of Heaven", desc: "50,000 Holy Smite damage.", goal: 50000, val: s => s.smiteDmg || 0 },
             { id: "y13", tier: "legendary", name: "Army of Darkness", desc: "1,000 zombie kills.", goal: 1000, val: s => s.abilityKills.zombie || 0 },
             { id: "y14", tier: "legendary", name: "Unbroken", desc: "180s total in War Wrath.", goal: 180, val: s => s.wrathTime || 0 },
-            { id: "z0", tier: "rare", name: "All Twelve", desc: "Play 9 different characters.", goal: 9, val: s => s.charsPlayed.length },
+            { id: "z0", tier: "rare", name: "Nine Lives", desc: "Play 9 different characters.", goal: 9, val: s => s.charsPlayed.length },
             { id: "z1", tier: "rare", name: "Healing Hands", desc: "Heal 5,000 HP in total.", goal: 5000, val: s => s.healed || 0 },
             { id: "z2", tier: "superRare", name: "Full Roster", desc: "Play all 12 characters.", goal: 12, val: s => s.charsPlayed.length },
             { id: "z3", tier: "superRare", name: "Ascended Healer", desc: "Level 30 with +100% Heal Power.", goal: 1, val: s => s.ascended || 0 },
             { id: "z4", tier: "legendary", name: "The Twelfth Champion", desc: "Unlock all 12 characters.", goal: 12, val: (s, d) => d.unlockedCharacters.length },
             { id: "z5", tier: "legendary", name: "Master of All", desc: "Level 30 with all 12 characters.", goal: 12, val: s => Object.values(s.charMaxLevel || {}).filter(l => l >= 30).length },
+            { id: "e1", tier: "common", name: "Elite Hunter", desc: "Defeat your first elite.", goal: 1, val: s => s.eliteKills || 0 },
+            { id: "e2", tier: "rare", name: "Elite Breaker", desc: "Defeat 10 elites in total.", goal: 10, val: s => s.eliteKills || 0 },
+            { id: "e3", tier: "superRare", name: "Elite Bane", desc: "Defeat 50 elites in total.", goal: 50, val: s => s.eliteKills || 0 },
+            { id: "e4", tier: "rare", name: "Return to Sender", desc: "Deflect 50 enemy shots.", goal: 50, val: s => s.deflects || 0 },
+            { id: "e5", tier: "rare", name: "Stacked Deck", desc: "Take one skill 5 times in a run.", goal: 5, val: s => s.bestStack || 0 },
+            { id: "e6", tier: "legendary", name: "Into the Void", desc: "Defeat White Voided.", goal: 1, val: s => (s.bossKills || {})[4] || 0 },
             { id: "z6", tier: "legendary", name: "Total Mastery", desc: "Unlock 75 achievements.", goal: 75, val: (s, d) => d.unlockedAchievementIds.length },
-            { id: "z7", tier: "legendary", name: "Grand Completionist", desc: "Unlock all the others.", goal: 89, val: (s, d) => d.unlockedAchievementIds.length }
+            { id: "z7", tier: "legendary", name: "Grand Completionist", desc: "Unlock all the others.", goal: 95, val: (s, d) => d.unlockedAchievementIds.length }
         ];
 
         /**
@@ -1141,8 +1147,8 @@
                 const ox0 = this.x, oy0 = this.y;
                 let look = null; // what this companion wants to face this frame
 
-                const followX = player.x - Math.cos(player.facingAngle) * 44;
-                const followY = player.y - Math.sin(player.facingAngle) * 44 - 10;
+                const followX = player.x - Math.cos(player.drawAngle ?? player.facingAngle) * 44;
+                const followY = player.y - Math.sin(player.drawAngle ?? player.facingAngle) * 44 - 10;
 
                 if (this.id === "angryWolf") {
                     const target = game.findNearestEnemy(210);
@@ -1776,22 +1782,22 @@
          */
         const SKILL_POOL = [
             { id: "zealot", name: "Zealot's Rhythm", abbr: "ZR", desc: "+20% Attack Speed.", inf: false },
-            { id: "eagle", name: "Eagle Eye", abbr: "EE", desc: "+15% view and shot range.", inf: false },
-            { id: "blessed", name: "Blessed Touch", abbr: "BT", desc: "+20% Heal Power; kills may heal.", inf: false },
+            { id: "eagle", name: "Eagle Eye", abbr: "EE", desc: "+10% view (max 150%), longer shots, +6% shot damage.", inf: true },
+            { id: "blessed", name: "Blessed Touch", abbr: "BT", desc: "+15% Heal Power, +10 max HP, kills may heal.", inf: true },
             { id: "pact", name: "Summoner's Pact", abbr: "SP", desc: "Thralls +30% HP and damage.", inf: false },
             { id: "ward", name: "Guardian Ward", abbr: "GW", desc: "A shield every 10s.", inf: true },
             { id: "executioner", name: "Executioner", abbr: "XE", desc: "More dmg to stunned or weak foes.", inf: true },
             { id: "retribution", name: "Holy Retribution", abbr: "HR", desc: "May strike back when hit.", inf: true },
             { id: "static", name: "Static Aura", abbr: "SA", desc: "Shocks nearby foes.", inf: true },
-            { id: "multishot", name: "Multishot", abbr: "MS", desc: "+1 extra projectile per shot." },
+            { id: "multishot", name: "Multishot", abbr: "MS", desc: "More shot damage, spread over up to 4 shots.", inf: true },
             { id: "piercing", name: "Piercing Shot", abbr: "PR", desc: "Projectiles pierce +2 enemies." },
-            { id: "ricochet", name: "Ricochet", abbr: "RC", desc: "Projectiles bounce to 1 nearby foe." },
+            { id: "ricochet", name: "Ricochet", abbr: "RC", desc: "+1 bounce (max 4), then stronger bounces.", inf: true },
             { id: "explosive", name: "Explosive Rounds", abbr: "EX", desc: "Impact deals small AoE damage." },
             { id: "chainLightning", name: "Chain Lightning", abbr: "CL", desc: "Hits arc to 2 nearby enemies." },
             { id: "toxicCoating", name: "Toxic Coating", abbr: "TX", desc: "Attacks apply poison DoT." },
             { id: "frostTouch", name: "Frost Touch", abbr: "FR", desc: "Attacks slow enemies briefly." },
             { id: "vampiricStrike", name: "Vampiric Strike", abbr: "VS", desc: "Attacks heal +2% of dmg dealt." },
-            { id: "orbitingShield", name: "Orbiting Shield", abbr: "OS", desc: "Spinning shield damages foes." },
+            { id: "orbitingShield", name: "Orbiting Shield", abbr: "OS", desc: "Spinning shield deflects enemy shots back." },
             { id: "thorns", name: "Thorns", abbr: "TH", desc: "Reflect 150% contact dmg back." },
             { id: "criticalStrike", name: "Critical Strike", abbr: "CR", desc: "20% chance for 2x damage." },
             { id: "knockback", name: "Knockback", abbr: "KB", desc: "Hits push enemies backward." },
@@ -2270,13 +2276,13 @@
             const L = (x, y, u, v, w = 2.4, c = ink) => D.line(ctx, x * r, y * r, u * r, v * r, seed + n++, 0.5, w, c);
             const both = g => { g(-1); g(1); };
             const eyes = (x, y, c = ink) => both(s => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * r, s * y * r, Math.max(1.3, r * 0.09), 0, 7); ctx.fill(); });
-            const shadow = () => { ctx.fillStyle = "rgba(35,32,28,0.17)"; ctx.beginPath(); ctx.ellipse(0, r * 0.3, r, r * 0.8, 0, 0, 7); ctx.fill(); };
+            const shadow = () => { ctx.fillStyle = "rgba(35,32,28,0.17)"; ctx.beginPath(); ctx.arc(0, r * 0.12, r, 0, 7); ctx.fill(); };
             return { P, E, L, both, eyes, shadow };
         }
 
         function drawCharacterSprite(ctx, c, x, y, r, angle = 0, bob = 0, stride = 0, seed = 60, fill = null) {
             const { P, E, L, both, eyes, shadow } = sketchKit(ctx, r, seed, fill), id = c.id, k = stride / r, skin = "#e8c09a";
-            ctx.save(); ctx.translate(x, y + bob); shadow(); ctx.rotate(angle);
+            ctx.save(); ctx.translate(x, y); shadow(); ctx.translate(0, bob); ctx.rotate(angle);
             const body = (cloth, wide = 0.66, hand = skin) => {
                 both(s => E(s * k, s * 0.38, 0.3, 0.2, "#4a382b"));
                 E(-0.08, 0, 0.46, wide, cloth, 2.2);
@@ -2458,7 +2464,11 @@
                     const sx = this.x + Math.cos(this.shieldAngle) * 54, sy = this.y + Math.sin(this.shieldAngle) * 54;
                     SketchDrawer.poly(ctx, [[sx - 8, sy - 9], [sx + 8, sy - 9], [sx + 6, sy + 4], [sx, sy + 11], [sx - 6, sy + 4]], { seed: 95 + boilSeed, strokeWidth: 2.0, color: "#234966", fill: "#c8dcf0" });
                 }
-                drawCharacterSprite(ctx, this.characterDef, this.x, this.y, this.radius, this.facingAngle, bob, stride, 60 + boilSeed, this.hitFlash > 0 ? "#e89b92" : (this.slowTimer > 0 ? "#d2dfec" : null));
+                // Hold the aim between shots, then turn there smoothly instead of snapping back and forth.
+                const now = performance.now(), want = now - (this.aimAt ?? -1e9) < 450 ? this.aimAngle : this.facingAngle;
+                this.drawAngle = turnToward(this.drawAngle ?? want, want, 12, Math.min(0.1, Math.max(0, (now - (this.drawnAt ?? now)) / 1000)));
+                this.drawnAt = now;
+                drawCharacterSprite(ctx, this.characterDef, this.x, this.y, this.radius, this.drawAngle, bob, stride, 60 + boilSeed, this.hitFlash > 0 ? "#e89b92" : (this.slowTimer > 0 ? "#d2dfec" : null));
             }
         }
 
@@ -2484,12 +2494,13 @@
                 this.color = options.color || (isEnemy ? "#7a2323" : "#234966");
                 this.appliesSlow = !!options.appliesSlow; this.pierceLeft = options.pierceLeft || 0;
                 this.bounced = false; this.seed = Math.random() * 1000;
+                this.owner = null; this.reflected = false; this.hit = null; this.bounces = 0; this.base = damage;
                 this.isCrit = !!options.isCrit; this.abilitySource = options.abilitySource || null;
             }
             update(dt, camLeft, camTop, camRight, camBottom) {
                 if (!this.active) return;
                 this.x += this.vx * dt; this.y += this.vy * dt; this.life -= dt;
-                if (this.life <= 0 || this.x < camLeft - 64 || this.x > camRight + 64 || this.y < camTop - 64 || this.y > camBottom + 64) this.active = false;
+                if (this.life <= 0 || (!this.reflected && (this.x < camLeft - 64 || this.x > camRight + 64 || this.y < camTop - 64 || this.y > camBottom + 64))) this.active = false;
             }
             render(ctx) {
                 if (!this.active) return;
@@ -2758,7 +2769,7 @@
                         const baseAngle = Math.atan2(dy, dx), burst = this.def.burst || 1, spread = this.def.spread || 0;
                         for (let b = 0; b < burst; b++) {
                             const a = baseAngle + (burst === 1 ? 0 : (b - (burst - 1) * 0.5) * spread);
-                            projectilePool.spawn(
+                            const q = projectilePool.spawn(
                                 this.x + Math.cos(a) * (this.radius + 4),
                                 this.y + Math.sin(a) * (this.radius + 4),
                                 Math.cos(a) * this.def.projSpeed,
@@ -2771,6 +2782,7 @@
                                     radius: this.def.id === "witch" ? 7.5 : 6
                                 }
                             );
+                            if (q) { q.owner = this; q.born = this.born; }
                         }
                     }
                 }
@@ -2783,7 +2795,7 @@
 
                 ctx.fillStyle = "rgba(35, 32, 28, 0.16)";
                 ctx.beginPath();
-                ctx.ellipse(0, r * 0.55, r * 0.85, r * 0.38, 0, 0, Math.PI * 2);
+                ctx.arc(0, r * 0.12, r, 0, Math.PI * 2);
                 ctx.fill();
 
                 drawMob(ctx, this.def.id, r, this.face || 0, this.wobblePhase, flash, this.seed + boilSeed);
@@ -2802,7 +2814,7 @@
 
         class EnemyPool {
             constructor(size = 90) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new Enemy()); }
-            countActive() { let c = 0; for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (e.active && !e.isBoss && !e.add) c++; } return c; }
+            countActive() { let c = 0; for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (e.active && !e.isBoss && !e.add && !e.elite) c++; } return c; }
             spawn(x, y, def, diffMult) { for (let i = 0; i < this.items.length; i++) { const e = this.items[i]; if (!e.active && !e.isBoss) { e.add = false; e.spawn(x, y, def, diffMult); return e; } } return null; }
             clear() { for (let i = 0; i < this.items.length; i++) this.items[i].active = false; }
         }
@@ -2813,65 +2825,108 @@
          * ============================================================================
          */
         class MenuBackground {
-            constructor() { this.enemies = []; this.projectiles = []; this.fireTimer = 0; this.spawnTimer = 0; this.playerAngle = 0; this.orbitTime = 0; }
-            update(dt, width, height) {
-                this.orbitTime += dt;
-                const px = width * 0.5 + Math.cos(this.orbitTime * 0.45) * Math.min(width * 0.08, 60);
-                const py = height * 0.52 + Math.sin(this.orbitTime * 0.6) * Math.min(height * 0.06, 40);
-                this.spawnTimer -= dt;
-                if (this.spawnTimer <= 0 && this.enemies.length < 14) {
-                    this.spawnTimer = 0.55;
-                    const side = Math.floor(Math.random() * 4);
-                    let ex = 0, ey = 0, m = 40;
-                    if (side === 0) { ex = Math.random() * width; ey = -m; }
-                    else if (side === 1) { ex = width + m; ey = Math.random() * height; }
-                    else if (side === 2) { ex = Math.random() * width; ey = height + m; }
-                    else { ex = -m; ey = Math.random() * height; }
-                    this.enemies.push({ x: ex, y: ey, r: 12 + Math.random() * 7, speed: 45 + Math.random() * 30, seed: Math.random() * 500 });
+            // The menu backdrop is a real run on autopilot: a sandboxed copy of the Game that uses the same
+            // update and render code as play, so it never touches the save, the sound or the real run.
+            // The demo runs on its own slowed clock. Lower SLOWMO = slower.
+            constructor(game) { this.game = game; this.demo = null; this.key = ""; this.SLOWMO = 0.4; this.clock = performance.now(); }
+            // effects elsewhere read performance.now(), so hand them the slowed clock while the demo works
+            slowed(fn) {
+                const real = performance.now;
+                performance.now = () => this.clock;
+                try { fn(); } finally { performance.now = real; }
+            }
+            build() {
+                const game = this.game, d = Object.create(game), none = () => {};
+                const save = Object.assign(Object.create(SaveManager.prototype), { data: JSON.parse(JSON.stringify(game.saveManager.data)), save: none });
+                Object.assign(d, {
+                    saveManager: save, audio: new Proxy({}, { get: () => none }),
+                    stateMachine: { current: GameStates.PLAYING, previous: GameStates.PLAYING, transition: none },
+                    player: new Player(), companion: new Companion(), camera: new Camera(),
+                    projectilePool: new ProjectilePool(120), enemyPool: new EnemyPool(30), xpPool: new XpOrbPool(40),
+                    dmgNumbers: new DamageNumberPool(30), particles: new ParticlePool(160),
+                    boss: { stun: 0, on: false, list: [], reset: none, update: none, draw: none, bar: none }, // no bosses
+                    joystick: { vector: { x: 0, y: 0 }, render: none, reset: none }, muteBtn: { render: none }, backBtn: { render: none },
+                    renderHud: none, renderAbilityButton: none, checkAchievements: none, handleGameOver: none,
+                    pickEnemyType: () => { const seen = this.discovered(); return seen[Math.floor(Math.random() * seen.length)]; },
+                    elapsed: 0, toastQueue: [], activeToast: null, runAbilityUpgradesSet: new Set(), tutorialVisible: false, paused: false
+                });
+                const reach = d.player.characterDef.role === "Melee" ? 135 : 520;
+                d.findNearestEnemy = (max, exclude) => {
+                    const near = Game.prototype.findNearestEnemy.call(d, max, exclude), held = d.lock, p = d.player;
+                    if (exclude || max !== reach) return near;
+                    const far = e => Math.hypot(e.x - p.x, e.y - p.y);
+                    if (near && held && held.active && far(held) < Math.min(max, far(near) * 1.6)) return held;
+                    return (d.lock = near);
+                };
+                d.startNewRun();
+                d.eliteNext = Infinity;
+                d.player.onLevelUp = none;
+                d.player.stats.attackDamage *= 2.5; // so every enemy type falls at a watchable pace
+                for (let i = 0; i < 8; i++) {
+                    const a = i / 8 * Math.PI * 2, r = 170 + Math.random() * 150;
+                    d.enemyPool.spawn(Math.cos(a) * r, Math.sin(a) * r, d.pickEnemyType(), 1);
                 }
-                for (let i = this.enemies.length - 1; i >= 0; i--) {
-                    const e = this.enemies[i], dx = px - e.x, dy = py - e.y, d = Math.hypot(dx, dy);
-                    if (d > 26) { e.x += (dx / d) * e.speed * dt; e.y += (dy / d) * e.speed * dt; } else this.enemies.splice(i, 1);
-                }
-                this.fireTimer -= dt;
-                if (this.fireTimer <= 0 && this.enemies.length > 0) {
-                    let nearest = null, bestDist = Infinity;
-                    for (const e of this.enemies) { const d = Math.hypot(e.x - px, e.y - py); if (d < bestDist) { bestDist = d; nearest = e; } }
-                    if (nearest) {
-                        this.fireTimer = 0.28;
-                        const a = Math.atan2(nearest.y - py, nearest.x - px); this.playerAngle = a;
-                        this.projectiles.push({ x: px + Math.cos(a) * 20, y: py + Math.sin(a) * 20, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, life: 1.4, seed: Math.random() * 500 });
-                    }
-                }
-                for (let i = this.projectiles.length - 1; i >= 0; i--) {
-                    const p = this.projectiles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
-                    let hit = false;
-                    for (let j = this.enemies.length - 1; j >= 0; j--) {
-                        const e = this.enemies[j];
-                        if (Math.hypot(p.x - e.x, p.y - e.y) < e.r + 6) { this.enemies.splice(j, 1); hit = true; break; }
-                    }
-                    if (hit || p.life <= 0) this.projectiles.splice(i, 1);
+                d.camera.follow = none; // fixed view
+                this.demo = d;
+            }
+            // keeps the hero inside the fixed view, and draws stragglers into it
+            contain(dt, width, height) {
+                const d = this.demo, p = d.player, f = p.stats.fov, w = width * 0.5 * f, h = height * 0.5 * f, m = 44;
+                p.x = Math.max(m - w, Math.min(w - m, p.x));
+                p.y = Math.max(m - h, Math.min(h - m, p.y));
+                for (const e of d.enemyPool.items) {
+                    if (!e.active || (Math.abs(e.x) < w - e.radius && Math.abs(e.y) < h - e.radius)) continue;
+                    const dist = Math.hypot(e.x, e.y) || 1;
+                    e.x -= e.x / dist * e.speed * dt; e.y -= e.y / dist * e.speed * dt;
                 }
             }
-            render(ctx, width, height, boilSeed) {
-                const px = width * 0.5 + Math.cos(this.orbitTime * 0.45) * Math.min(width * 0.08, 60);
-                const py = height * 0.52 + Math.sin(this.orbitTime * 0.6) * Math.min(height * 0.06, 40);
-                ctx.save(); ctx.globalAlpha = 0.42;
-                for (const e of this.enemies) {
-                    SketchDrawer.circle(ctx, e.x, e.y, e.r, {
-                        seed: e.seed + boilSeed, wobble: 1.2, segments: 10,
-                        strokeWidth: 1.8, color: "#5c2e2e", fill: "rgba(180,95,85,0.28)"
-                    });
+            // stands in for the player's thumb: keep a fighting distance and dodge
+            steer() {
+                const d = this.demo, p = d.player, v = d.joystick.vector, keep = p.characterDef.role === "Melee" ? 85 : 200;
+                let x = Math.cos(d.elapsed * 0.6) * 0.35, y = Math.sin(d.elapsed * 0.6) * 0.35, near = null, best = Infinity, close = 0;
+                for (const e of d.enemyPool.items) {
+                    if (!e.active) continue;
+                    const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
+                    if (dist < best) { best = dist; near = e; }
+                    if (dist < 160) close++;
+                    if (dist < keep) { const push = (keep - dist) / keep * 1.6; x += dx / dist * push; y += dy / dist * push; }
                 }
-                for (const p of this.projectiles) {
-                    SketchDrawer.line(ctx, p.x - p.vx * 0.032, p.y - p.vy * 0.032, p.x, p.y, p.seed, 0.7, 2.2, "#2c4c63");
-                }
-                SketchDrawer.circle(ctx, px, py, 16, {
-                    seed: 42 + boilSeed, wobble: 1.0, strokeWidth: 2.0,
-                    color: "#23201c", fill: "#fffdf8"
-                });
-                SketchDrawer.line(ctx, px + Math.cos(this.playerAngle) * 10, py + Math.sin(this.playerAngle) * 10, px + Math.cos(this.playerAngle) * 24, py + Math.sin(this.playerAngle) * 24, 43, 0.6, 2.5, "#23201c");
-                ctx.restore();
+                // drift back toward the middle, harder near the edges
+                const hw = d.width * 0.5 * p.stats.fov, hh = d.height * 0.5 * p.stats.fov;
+                x -= Math.pow(p.x / hw, 3) * 3 + p.x / hw * 0.3; y -= Math.pow(p.y / hh, 3) * 3 + p.y / hh * 0.3;
+                if (near && best > keep + 30) { x += (near.x - p.x) / best; y += (near.y - p.y) / best; }
+                const m = Math.max(1, Math.hypot(x, y));
+                v.x = x / m; v.y = y / m;
+                if (close >= 3) p.ability.activate(p, d);
+            }
+            // same rule as the bestiary: an enemy is discovered once you have defeated it
+            discovered() {
+                const kills = this.game.saveManager.data.stats.killsByType || {};
+                return ENEMY_LIST.filter(e => kills[e.id] > 0);
+            }
+            update(dt, width, height) {
+                const data = this.game.saveManager.data, seen = this.discovered();
+                if (!seen.length) { this.demo = null; return; } // new player: empty menu, no hero or companion
+                const key = `${this.game.selectedCharIndex}|${data.equippedCompanion}|${JSON.stringify(data.upgrades)}|${seen.map(e => e.id)}`;
+                if (!this.demo || key !== this.key) { this.key = key; this.slowed(() => this.build()); }
+                const d = this.demo, st = d.player.stats, step = dt * this.SLOWMO;
+                this.clock += step * 1000;
+                d.elapsed += step;
+                st.hp = st.maxHp; // the demo hero never dies
+                st.level = 1; d.runTime = d.runTime % 30; // keeps the difficulty at the opening level
+                d.spawnTimer = Math.min(d.spawnTimer, 0.5);
+                this.slowed(() => { this.steer(); d.updatePlaying(step); this.contain(step, width, height); });
+            }
+            render(ctx, width, height) {
+                if (!this.demo) return;
+                this.demo.hurtVignette = 0;
+                // line wobble is slowed too
+                this.slowed(() => this.demo.renderPlaying(ctx, Math.floor(this.demo.elapsed * 8) * 3.17));
+                // soft patch of paper so the title stays readable over the fight
+                ctx.save(); ctx.translate(width * 0.5, height * 0.19); ctx.scale(1, 0.25);
+                const r = Math.min(width * 0.6, 320), glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+                glow.addColorStop(0, "rgba(244,239,230,0.92)"); glow.addColorStop(0.65, "rgba(244,239,230,0.75)"); glow.addColorStop(1, "rgba(244,239,230,0)");
+                ctx.fillStyle = glow; ctx.fillRect(-r, -r, r * 2, r * 2); ctx.restore();
             }
         }
 
@@ -2892,7 +2947,7 @@
                 this.audio = new AudioManager(this.saveManager);
                 this.stateMachine = new StateMachine(GameStates.MENU);
                 this.joystick = new VirtualJoystick();
-                this.menuBg = new MenuBackground();
+                this.menuBg = new MenuBackground(this);
                 this.camera = new Camera();
                 this.worldMap = new WorldMap();
                 this.player = new Player();
@@ -2995,7 +3050,9 @@
 
                 this.goPlayAgainBtn = new SketchButton("PLAY AGAIN", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.CHAR_SELECT); }, { seed: 801, fillColor: "#dcead9", hoverFill: "#c4dec0" });
                 this.goMenuBtn = new SketchButton("MAIN MENU", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 802 });
-                this.backBtn = new SketchButton("MENU", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 404 });
+                this.backBtn = new SketchButton("MENU", () => { this.audio.playUi("click"); this.paused = true; this.joystick.reset(); }, { seed: 404 });
+                this.resumeBtn = new SketchButton("RESUME", () => { this.audio.playUi("click"); this.paused = false; }, { seed: 405 });
+                this.quitRunBtn = new SketchButton("QUIT", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 406 });
 
                 this.lastTime = 0; this.elapsed = 0; this.rafId = null; this.isHidden = false;
                 this.stateMachine.onChange = (next) => this.onStateChanged(next);
@@ -3033,7 +3090,7 @@
             }
 
             onStateChanged(nextState) {
-                this.quitOverlayVisible = false; this.joystick.reset(); this.shopFeedbackTimer = 0;
+                this.quitOverlayVisible = false; this.paused = false; this.joystick.reset(); this.shopFeedbackTimer = 0;
                 if (nextState === GameStates.MENU || nextState === GameStates.CHAR_SELECT) this.audio.setTrack("menu");
                 else if (nextState === GameStates.SHOP) this.audio.setTrack(this.shopTab === "achievements" ? "menu" : "shop");
                 else if (nextState === GameStates.PLAYING || nextState === GameStates.LEVEL_UP) this.audio.setTrack("battle");
@@ -3054,7 +3111,7 @@
                 this.audio.playCombat("kill");
                 const s = this.saveManager.data.stats;
                 s.totalKills += 1;
-                if (this.player.hasSkill("blessed") && Math.random() < 0.08) { const p = this.player.stats; p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.04 * p.healPower); }
+                if (this.player.hasSkill("blessed") && Math.random() < Math.min(0.2, 0.05 + 0.03 * this.player.stacks.blessed)) { const p = this.player.stats; p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.04 * p.healPower); }
                 if (this.player.characterDef.id === "monk") { s.monkKills = (s.monkKills || 0) + 1; if (this.player.ability.activeTimer > 0) s.flurry = (s.flurry || 0) + 1; }
                 s.killsByType[enemy.def.id] = (s.killsByType[enemy.def.id] || 0) + 1;
                 if (s.killsByType[enemy.def.id] === 1) this.saveManager.save();
@@ -3071,7 +3128,7 @@
 
                 this.particles.burst(enemy.x, enemy.y, "#4a433c", 5, "poof", 70, 8);
                 this.particles.burst(enemy.x, enemy.y, "#f2c94c", 3, "spark", 85, 3.5);
-                this.xpPool.spawn(enemy.x, enemy.y, enemy.xpValue, this.player);
+                if (!enemy.elite) this.xpPool.spawn(enemy.x, enemy.y, enemy.xpValue, this.player);
 
                 if (this.runKills > s.maxKillsInRun) s.maxKillsInRun = this.runKills;
                 this.checkAchievements();
@@ -3157,8 +3214,8 @@
                                 const p = this.player.stats; this.player.stacks[sk.id] = (this.player.stacks[sk.id] || 0) + 1;
                                 if (sk.id === "glass") { p.attackDamage *= 1.25; p.abilityDamage *= 1.25; p.maxHp = Math.round(p.maxHp * 0.85); p.hp = Math.min(p.hp, p.maxHp); }
                                 if (sk.id === "zealot") p.attackSpeed = Math.min(2.5, p.attackSpeed + 0.2);
-                                if (sk.id === "eagle") p.fov = Math.min(1.5, p.fov + 0.15);
-                                if (sk.id === "blessed") p.healPower = Math.min(2.5, p.healPower + 0.2);
+                                if (sk.id === "eagle") p.fov = Math.min(1.5, p.fov + 0.10);
+                                if (sk.id === "blessed") { p.healPower = Math.min(2.5, p.healPower + 0.15); p.maxHp += 10; p.hp += 10; }
                                 const st = this.saveManager.data.stats;
                                 st.totalSkillsPicked += 1;
                                 if (this.player.skills.size > st.maxSkillsInRun) st.maxSkillsInRun = this.player.skills.size;
@@ -3338,17 +3395,18 @@
                 }
                 if (s === GameStates.GAME_OVER) return [this.goPlayAgainBtn, this.goMenuBtn];
                 if (s === GameStates.LEVEL_UP) return [];
-                return [this.backBtn, this.muteBtn];
+                return this.paused ? [this.resumeBtn, this.quitRunBtn] : [this.backBtn, this.muteBtn];
             }
 
             drawBestiary(ctx, boil) {
                 const a = this.shopCompRects[0], z = this.shopCompRects[2], x = a.x, W = z.x + z.w - x, top = this.shopContentTop, H = this.shopContentBottom - top;
                 const st = this.saveManager.data.stats, kills = st.killsByType || {}, bk = Array.isArray(st.defeatedBosses) ? st.defeatedBosses : [];
+                const elites = st.elitesByType || {};
                 const cols = Math.max(3, Math.floor(W / 125)), cw = (W - 12) / cols, ch = 92;
                 SketchDrawer.rect(ctx, x, top, W, H, { seed: 880, strokeWidth: 2, color: "#23201c", fill: "#fffdf8" });
                 ctx.save(); ctx.beginPath(); ctx.rect(x + 4, top + 4, W - 8, H - 8); ctx.clip();
                 let y = top + 18 - this.shopScrollY;
-                SketchDrawer.text(ctx, `Enemies: ${ENEMY_LIST.filter(e => kills[e.id]).length}/16 | Bosses: ${bk.length}/5`, x + W / 2, y, 13);
+                SketchDrawer.text(ctx, `Enemies: ${ENEMY_LIST.filter(e => kills[e.id]).length}/16 | Elites: ${ENEMY_LIST.filter(e => elites[e.id]).length}/16 | Bosses: ${bk.length}/5`, x + W / 2, y, 13);
                 const section = (title, list) => {
                     y += 24; SketchDrawer.text(ctx, title, x + 12, y, 13, "#23201c", "left"); y += 12;
                     list.forEach((e, i) => {
@@ -3361,6 +3419,7 @@
                     y += Math.ceil(list.length / cols) * ch;
                 };
                 section("ENEMIES", ENEMY_LIST.map(e => ({ seen: kills[e.id] > 0, name: e.name, tag: (e.role === "melee" ? "Melee" : "Ranged") + ", " + (kills[e.id] || 0) + " killed", draw: (px, py) => { ctx.translate(px, py); drawMob(ctx, e.id, 17, Math.PI / 2, 0, false, 7); } })));
+                section("ELITES", ENEMY_LIST.map(e => ({ seen: elites[e.id] > 0, name: e.name, tag: "Elite, " + (elites[e.id] || 0) + " killed", draw: (px, py) => { sunburst(ctx, px, py, 14); ctx.translate(px, py); drawMob(ctx, e.id, 14, Math.PI / 2, 0, false, 7); } })));
                 section("BOSSES", BOSSES.slice(0, 5).map((b, i) => ({ seen: bk.includes(i), name: b[0], tag: "Killed: " + Math.max(1, (st.bossKills || {})[i] || 0), draw: (px, py) => Boss.prototype.render.call({ active: true, hz: [], k: i, radius: 14, seed: i * 9, wobblePhase: 0, hitFlash: 0, x: px, y: py }, ctx, 0) })));
                 this.bestMax = Math.max(0, y + this.shopScrollY + 8 - this.shopContentBottom);
                 this.shopScrollY = Math.min(this.shopScrollY, this.bestMax);
@@ -3505,6 +3564,7 @@
                     }
 
                     if (this.stateMachine.current === GameStates.PLAYING) {
+                        if (this.paused) return;
                         const ab = this.abilityBtnRect;
                         if (Math.hypot(pt.x - ab.cx, pt.y - ab.cy) <= ab.r * 1.25) { this.player.ability.activate(this.player, this); return; }
                         this.joystick.handlePointerDown(e, pt.x, pt.y);
@@ -3640,7 +3700,8 @@
                         this.player.fireCooldown = 1 / effRate;
                         const baseAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
                         this.player.facingAngle = baseAngle;
-                        const shotCount = this.player.hasSkill("multishot") ? 2 : 1;
+                        this.player.aimAngle = baseAngle; this.player.aimAt = performance.now();
+                        const ms = this.player.stacks.multishot || 0, shotCount = ms ? Math.min(4, ms + 1) : 1, eg = this.player.stacks.eagle || 0;
                         const pierceCount = this.player.hasSkill("piercing") ? (isMelee ? 4 : 2) : (isMelee ? 2 : 0);
                         const projSpeed = isMelee ? 360 : 540;
                         const maxLife = isMelee ? 0.36 : 1.1;
@@ -3657,18 +3718,19 @@
                         if (this.player.hasSkill("berserk") && this.player.stats.hp < this.player.stats.maxHp * 0.40) dmg *= 1.40;
                         const isCrit = this.player.hasSkill("criticalStrike") && Math.random() < 0.2;
                         if (isCrit) dmg *= 2.0;
-                        if (shotCount > 1) dmg *= 0.65;
+                        if (ms) dmg *= (1.3 + 0.2 * (ms - 1)) / shotCount;
+                        dmg *= 1 + 0.06 * eg;
                         const ab = this.player.ability, flurry = ab.id === "disciplinedStrike" && ab.activeTimer > 0;
                         if (ab.id === "warWrath" && ab.activeTimer > 0) dmg *= 1.35 + ab.getStacks("ww_pow") * 0.15;
                         if (flurry) dmg *= 1 + ab.getStacks("ds_dmg") * 0.2;
 
                         for (let s = 0; s < shotCount; s++) {
-                            const a = baseAngle + (shotCount === 1 ? 0 : (s === 0 ? -0.1 : 0.1));
+                            const a = baseAngle + (s - (shotCount - 1) / 2) * (shotCount === 2 ? 0.2 : 0.15);
                             this.projectilePool.spawn(
                                 this.player.x + Math.cos(a) * (this.player.radius + 6),
                                 this.player.y + Math.sin(a) * (this.player.radius + 6),
                                 Math.cos(a) * projSpeed, Math.sin(a) * projSpeed, dmg, false,
-                                { style, color: this.player.characterDef.accent, radius: isMelee ? 10 : 6, maxLife, maxLife: maxLife * (this.player.hasSkill("eagle") ? 1.25 : 1), pierceLeft: pierceCount + (flurry ? ab.getStacks("ds_prc") * 2 : 0), isCrit }
+                                { style, color: this.player.characterDef.accent, radius: isMelee ? 10 : 6, maxLife, maxLife: maxLife * (eg ? Math.min(1.8, 1.25 + 0.08 * (eg - 1)) : 1), pierceLeft: pierceCount + (flurry ? ab.getStacks("ds_prc") * 2 : 0), isCrit }
                             );
                         }
                     }
@@ -3686,21 +3748,6 @@
                     }
                     e.update(dt, this.player, this.projectilePool, (dead) => this.onEnemyKilled(dead));
                     if (!e.active) continue;
-
-                    if (this.player.hasSkill("orbitingShield")) {
-                        const sx = this.player.x + Math.cos(this.player.shieldAngle) * 54;
-                        const sy = this.player.y + Math.sin(this.player.shieldAngle) * 54;
-                        if (Math.hypot(e.x - sx, e.y - sy) < 16 + e.radius) {
-                            const last = this.player.shieldHitCooldowns.get(e) || 0;
-                            if (this.runTime - last > 0.4) {
-                                this.player.shieldHitCooldowns.set(e, this.runTime);
-                                const shDmg = Math.max(10, this.player.stats.attackDamage * 0.9);
-                                this.recordDamage(shDmg);
-                                this.dmgNumbers.spawn(e.x, e.y, shDmg, "#9ed5ff");
-                                if (e.takeDamage(shDmg)) { this.onEnemyKilled(e); continue; }
-                            }
-                        }
-                    }
 
                     const dx = e.x - this.player.x, dy = e.y - this.player.y, dist = Math.hypot(dx, dy);
                     const minDist = e.radius + this.player.radius;
@@ -3721,7 +3768,7 @@
                 const projs = this.projectilePool.items;
                 for (let i = 0; i < projs.length; i++) {
                     const p = projs[i]; if (!p.active) continue;
-                    if (!p.isEnemy && this.player.hasSkill("homing")) {
+                    if (!p.isEnemy && !p.reflected && this.player.hasSkill("homing")) {
                         const near = this.findNearestEnemy(260);
                         if (near) {
                             const spd = Math.hypot(p.vx, p.vy), ta = Math.atan2(near.y - p.y, near.x - p.x), ca = Math.atan2(p.vy, p.vx);
@@ -3732,6 +3779,11 @@
                     }
                     p.update(dt, camLeft, camTop, camRight, camBottom); if (!p.active) continue;
 
+                    if (p.isEnemy && shieldTouch(this.player, p.x, p.y, p.radius)) {
+                        const o = p.owner, spd = Math.hypot(p.vx, p.vy);
+                        const a = o && o.active && o.born === p.born ? Math.atan2(o.y - p.y, o.x - p.x) : Math.atan2(-p.vy, -p.vx);
+                        deflect(this, p, a, spd); continue;
+                    }
                     if (p.isEnemy) {
                         const dx = p.x - this.player.x, dy = p.y - this.player.y, hitD = p.radius + this.player.radius;
                         if (dx * dx + dy * dy <= hitD * hitD) {
@@ -3744,6 +3796,12 @@
                             const e = enemies[j]; if (!e.active) continue;
                             const dx = p.x - e.x, dy = p.y - e.y, hitD = p.radius + e.radius;
                             if (dx * dx + dy * dy <= hitD * hitD) {
+                                if (p.hit && p.hit.includes(e)) continue;
+                                if (p.reflected) {
+                                    p.active = false; this.recordDamage(p.damage); this.dmgNumbers.spawn(e.x, e.y, p.damage, "#9ed5ff");
+                                    if (e.takeDamage(p.damage)) this.onEnemyKilled(e);
+                                    break;
+                                }
                                 if (p.abilitySource === "zombie") {
                                     p.active = false; if (p.appliesSlow) e.slowTimer = 1.2;
                                     this.recordDamage(p.damage); this.dmgNumbers.spawn(e.x, e.y, p.damage, "#5fbf5a");
@@ -3816,11 +3874,18 @@
                                 }
                                 if (died) this.onEnemyKilled(e, p.abilitySource);
 
-                                if (this.player.hasSkill("ricochet") && !p.bounced) {
-                                    const nextT = this.findNearestEnemy(200, e);
+                                const rc = this.player.stacks.ricochet || 0;
+                                if (rc) {
+                                    (p.hit || (p.hit = [])).push(e);
+                                    let nextT = null, best = 200;
+                                    if (p.bounces < Math.min(4, rc)) for (const q of enemies) {
+                                        if (!q.active || p.hit.includes(q)) continue;
+                                        const d = Math.hypot(q.x - e.x, q.y - e.y); if (d < best) { best = d; nextT = q; }
+                                    }
                                     if (nextT) {
                                         const spd = Math.hypot(p.vx, p.vy), a = Math.atan2(nextT.y - p.y, nextT.x - p.x);
-                                        p.vx = Math.cos(a) * spd; p.vy = Math.sin(a) * spd; p.bounced = true;
+                                        p.vx = Math.cos(a) * spd; p.vy = Math.sin(a) * spd; p.bounces++;
+                                        p.damage = p.base * (1 + 0.1 * Math.max(0, rc - 4)); p.life = Math.max(p.life, 0.45);
                                         this.audio.playCombat("ricochet");
                                         this.particles.spawnRing(p.x, p.y, 4, 18, "#23201c", 0.16, 1.5);
                                         break;
@@ -3866,7 +3931,7 @@
                 if (s === GameStates.MENU || s === GameStates.CHAR_SELECT || s === GameStates.SHOP || s === GameStates.GAME_OVER) {
                     this.menuBg.update(dt, this.width, this.height);
                 } else if (s === GameStates.PLAYING) {
-                    this.updatePlaying(dt);
+                    if (!this.paused) this.updatePlaying(dt);
                 }
             }
 
@@ -3971,7 +4036,7 @@
                     const cw = Math.min(w * 0.72, 380), ch = Math.min(h * 0.48, 210);
                     SketchDrawer.rect(ctx, (w - cw) * 0.5, (h - ch) * 0.5, cw, ch, { seed: 888 + boilSeed, strokeWidth: 2.5, color: "#23201c", fill: "#fbf7ef", doublePass: true });
                     SketchDrawer.text(ctx, "Exit Game?", w * 0.5, h * 0.42, 22, "#23201c");
-                    SketchDrawer.text(ctx, "Close the browser tab to quit.", w * 0.5, h * 0.49, 13, "#3d362f", "center", "middle", false);
+                    SketchDrawer.text(ctx, "Are you sure you want to quit?", w * 0.5, h * 0.49, 13, "#3d362f", "center", "middle", false);
                     this.quitConfirmBtn.render(ctx, boilSeed); this.quitCancelBtn.render(ctx, boilSeed); ctx.restore();
                 }
             }
@@ -4260,6 +4325,17 @@
                 this.renderAbilityButton(ctx, boilSeed);
                 this.muteBtn.render(ctx, boilSeed);
                 this.backBtn.render(ctx, boilSeed);
+                if (this.paused) this.renderPause(ctx, boilSeed);
+            }
+
+            renderPause(ctx, boilSeed) {
+                const w = this.width, h = this.height, cw = Math.min(w - 40, 380), ch = 190, cx = (w - cw) / 2, cy = (h - ch) / 2, bw = (cw - 60) / 2;
+                ctx.save(); ctx.fillStyle = "rgba(35,32,28,0.45)"; ctx.fillRect(0, 0, w, h);
+                SketchDrawer.rect(ctx, cx, cy, cw, ch, { seed: 870 + boilSeed, strokeWidth: 2.5, color: "#23201c", fill: "#fbf7ef", doublePass: true });
+                SketchDrawer.text(ctx, "PAUSED", w / 2, cy + 36, 24, "#23201c");
+                SketchDrawer.text(ctx, "Quit this run? Its gold will be lost.", w / 2, cy + 76, 13, "#3d362f", "center", "middle", false);
+                this.resumeBtn.setBounds(cx + 20, cy + ch - 68, bw, 46); this.quitRunBtn.setBounds(cx + 40 + bw, cy + ch - 68, bw, 46);
+                this.resumeBtn.render(ctx, boilSeed); this.quitRunBtn.render(ctx, boilSeed); ctx.restore();
             }
 
             renderAbilityButton(ctx, boilSeed) {
@@ -4293,7 +4369,7 @@
 
                 const xpY = mpY + mpH + 6, xpPct = Math.max(0, Math.min(1, st.xp / st.xpToNext));
                 SketchDrawer.rect(ctx, padX, xpY, barW * 0.78, 8, { seed: 520 + boilSeed, wobble: 0.5, strokeWidth: 1.2, color: "#23201c", fill: "#efe6d5" });
-                if (xpPct > 0) { ctx.fillStyle = "#6ab37c"; ctx.fillRect(padX + 1.5, xpY + 1.5, (barW * 0.78 - 3) * xpPct, 5); }
+                if (xpPct > 0) { ctx.fillStyle = "#f2c94c"; ctx.fillRect(padX + 1.5, xpY + 1.5, (barW * 0.78 - 3) * xpPct, 5); }
                 const mins = Math.floor(this.runTime / 60), secs = Math.floor(this.runTime % 60);
                 SketchDrawer.text(ctx, `LV ${st.level}  •  K:${this.runKills}  •  ${mins}:${secs < 10 ? "0" : ""}${secs}`, padX, xpY + 18, 11, "#23201c", "left");
                 SketchDrawer.drawCoin(ctx, padX + 7, xpY + 34, 6.5, 920);
@@ -4365,7 +4441,7 @@ function drawBoss(c, k, r, face, ph, casting, flash, seed) {
   const dot = (x, y, a, col) => { c.fillStyle = col; c.beginPath(); c.arc(x*r, y*r, a*r, 0, 7); c.fill(); };
   const eyes = (x, y, col, a=0.09) => both(i => { dot(x, i*y, a, ink); dot(x, i*y, a*0.7, col); dot(x+0.02, i*y, a*0.25, ink); });
   const t = Math.sin(ph), w = casting ? 0.2 : t*0.08;
-  c.fillStyle = "rgba(35,32,28,0.2)"; c.beginPath(); c.ellipse(0, r*0.2, r*1.25, r*1.05, 0, 0, 7); c.fill();
+  c.fillStyle = "rgba(35,32,28,0.2)"; c.beginPath(); c.arc(0, r*0.1, r*1.2, 0, 7); c.fill();
   c.rotate(face);
   if (k===0) {
     P([...Array(22)].map((_, i) => { const g = i*Math.PI/11, m = 1.05 + (i%2 ? 0.16 : -0.02) + Math.sin(ph+i*1.7)*0.07; return [Math.cos(g)*m-0.05, Math.sin(g)*m]; }), "#26242b", 3.4);
@@ -4470,7 +4546,7 @@ class Boss extends Enemy {
     const v = far ? sp*2.8 : sp*dir*this.spdMul*(touch ? 1 : m.f), side = far || touch ? 0 : m.s*this.side*sp*this.spdMul;
     this.lift = m.lift; this.x += (dx*v - dy*side)/d*dt; this.y += (dy*v + dx*side)/d*dt;
     if (d > 700) return;
-    if (BOSSES[k][5] && (this.shot -= dt) <= 0) { this.shot = k===5?0.8:1.7; S.shoot(this, a, 300, this.contactDamage*0.7, k===2?"bolt":"void"); }
+    if (BOSSES[k][5] && !(k===4 && !this.mini) && (this.shot -= dt) <= 0) { this.shot = k===5?0.8:1.7; S.shoot(this, a, 300, this.contactDamage*0.7, k===2?"bolt":"void"); }
     const n = this.mini ? 1 : this.ph;
     for (let i = 0; i < n; i++) if ((this.cd[i] -= dt*(od?1.6:1)) <= 0 && !this.act && BOSSES[k][6][i]) { this.cd[i] = BOSSES[k][6][i]; this.cast(i, pl, a); }
   }
@@ -4562,7 +4638,7 @@ class BossSystem {
   free(){ return this.list.find(b => !b.active); }
   toast(name){ this.g.toastQueue.push({name, tier:"BOSS", color:"#9c2b22", bg:"#fbeee8", border:"#9c2b22", reward:0}); }
   add(o){ const h = this.hz.find(h => !h.on); if (h) { for (const key in h) delete h[key]; Object.assign(h, o, {on:true}); } }
-  shoot(b, a, v, dmg, fx){ this.add({type:"shot", x:b.x+Math.cos(a)*b.radius*.8, y:b.y+Math.sin(a)*b.radius*.8, vx:Math.cos(a)*v, vy:Math.sin(a)*v, r:fx==="ooze"?13:fx==="fire"?11:8, t:2.6, dmg, fx, seed:Math.random()*900}); }
+  shoot(b, a, v, dmg, fx){ this.add({type:"shot", owner:b, born:b.born, x:b.x+Math.cos(a)*b.radius*.8, y:b.y+Math.sin(a)*b.radius*.8, vx:Math.cos(a)*v, vy:Math.sin(a)*v, r:fx==="ooze"?13:fx==="fire"?11:8, t:2.6, dmg, fx, seed:Math.random()*900}); }
   hurt(d){ this.g.player.takeDamage(d, null, this.g); }
   push(a, v){ if (this.g.player.invulnTimer <= 0 || v > 700) { this.kx = Math.cos(a)*v; this.ky = Math.sin(a)*v; } }
   summon(def, n, b){ const items = this.g.enemyPool.items; let have = items.filter(e => e.active && e.add).length, same = items.filter(e => e.active && e.add && e.def===def).length;
@@ -4613,7 +4689,12 @@ class BossSystem {
       const dx = p.x-h.x, dy = p.y-h.y, d = Math.hypot(dx,dy);
       if (h.type==="shot") {
         h.x += h.vx*dt; h.y += h.vy*dt; h.t -= dt;
-        if (d < h.r+p.radius) { h.on = false; if (p.invulnTimer <= 0) { if (h.fx==="ooze" || h.fx==="fire") { this.dot = 3; this.dotDmg = h.dmg*0.25; p.applySlow(2); } this.hurt(h.dmg); } }
+        if (shieldTouch(p, h.x, h.y, h.r)) {
+          const o = h.owner, a = o && o.active && o.born === h.born ? Math.atan2(o.y-h.y, o.x-h.x) : Math.atan2(-h.vy, -h.vx);
+          const q = g.projectilePool.spawn(h.x, h.y, 0, 0, h.dmg, true); if (q) deflect(g, q, a, Math.hypot(h.vx, h.vy));
+          h.on = false; continue;
+        }
+        if (Math.hypot(p.x-h.x,p.y-h.y) < h.r+p.radius) { h.on = false; if (p.invulnTimer <= 0) { if (h.fx==="ooze" || h.fx==="fire") { this.dot = 3; this.dotDmg = h.dmg*0.25; p.applySlow(2); } this.hurt(h.dmg); } }
         if (h.t <= 0) h.on = false;
       } else if (h.type==="rock") {
         if ((h.t -= dt) <= 0) { h.on = false; if (d < h.r+p.radius) this.hurt(h.dmg); g.particles.burst(h.x, h.y, "#8d8172", 14, "poof", 160, 9); g.particles.spawnRing(h.x, h.y, 10, h.r, "#4d3c28", 0.3, 3); }
@@ -5064,17 +5145,17 @@ document.head.appendChild(st);
 
 // Numbers for behaviour that is written inline in the game logic.
 const SK = {
- zealot:"+0.2 attack speed (cap 2.5). Taken once.", eagle:"+0.15 view (cap 1.5) and your shots live 25% longer. Once.",
- blessed:"+0.2 heal power (cap 2.5). Each kill: 8% chance to heal 4% max HP × heal power. Once.", pact:"Thralls raised afterwards get ×1.3 HP and damage (Necromancer). Once.",
+ zealot:"+0.2 attack speed (cap 2.5). Taken once.", eagle:"Stacks. +0.10 view (cap 1.5) and +6% shot damage per pick. Shots live 25% longer, +8% per extra pick (max 80%).",
+ blessed:"Stacks. +0.15 heal power (cap 2.5) and +10 max HP per pick. Kill heal (4% max HP × heal power) chance: 8%, +3% per extra pick, max 20%.", pact:"Thralls raised afterwards get ×1.3 HP and damage (Necromancer). Once.",
  ward:"Every 10s, raises your shield to 5 + 10 per stack. It does not add on top of a bigger shield. No stack limit.",
  executioner:"+15% damage per stack to stunned enemies or those below 30% HP. Normal enemies only, not bosses. No limit.",
  retribution:"When an enemy's contact gets through your shield: 30% chance to hit it for ability dmg × stacks. No limit.",
  static:"Every 2s, shocks within radius 90 for 25% ability dmg per stack. No limit.",
- multishot:"Fire 2 shots, each doing 65% damage (130% total). Once.", piercing:"+2 pierce (melee 2→4, ranged 0→2). Once.",
- ricochet:"A shot bounces once to another foe within 200. Once.", explosive:"A hit deals 35% of its damage to others within 64. Once.",
+ multishot:"Total shot damage 130%, +20% per extra pick. 2 shots, then 3, then at most 4; later picks only add damage.", piercing:"+2 pierce (melee 2→4, ranged 0→2). Once.",
+ ricochet:"+1 bounce per pick (max 4) to a new foe within 200; never the same foe twice. After 4, bounced hits gain +10% damage per pick.", explosive:"A hit deals 35% of its damage to others within 64. Once.",
  chainLightning:"A hit arcs 35% of its damage to up to 2 others within 130. Once.", toxicCoating:"Shot hits poison for 3s. See Status: Poison. Once.",
  frostTouch:"Shot hits slow for 1.2s. See Status: Slow. Once.", vampiricStrike:"+2% lifesteal on shot hits. Lifesteal is capped at 6% max HP per second. Once.",
- orbitingShield:"Orbits at 54. Deals 90% attack dmg (min 10), once per 0.4s per enemy. It does not block shots. Once.",
+ orbitingShield:"Orbits at 54. Deflects enemy shots, including boss shots, back at the shooter for the higher of 2× shot damage or your attack damage. No contact damage. Once.",
  thorns:"On contact, returns 150% of the damage that got past your shield, before armour (min 8). Once.",
  criticalStrike:"Each attack: 20% chance for ×2 damage. Once.", knockback:"Shot hits push 14 (bosses 1). Once.",
  homing:"Shots steer (4 radians/s) to the nearest foe within 260. Once.", berserk:"Basic attacks deal +40% below 40% HP. The red ring only appears below 35%. Once.",
@@ -5179,5 +5260,125 @@ window.addEventListener("DOMContentLoaded", () => {
             game.start();
         });
     </script>
+    <script>
+/* ===== ELITES, SHIELD DEFLECT, LEVEL 100 SUMMONS ===== */
+function shieldTouch(p, x, y, r) { return p.hasSkill("orbitingShield") && Math.hypot(x - p.x - Math.cos(p.shieldAngle) * 54, y - p.y - Math.sin(p.shieldAngle) * 54) < 16 + r; }
+function sunburst(c, x, y, r) {
+  const turn = performance.now() / 1400;
+  c.save(); c.translate(x, y);
+  for (const [len, spin, col] of [[2.0, turn, "rgba(255,196,0,0.25)"], [1.55, -turn * 1.4, "rgba(255,230,80,0.35)"]]) {
+    c.fillStyle = col; c.beginPath();
+    for (let i = 0; i < 12; i++) { const q = spin + i * Math.PI / 6; c.moveTo(0, 0); c.lineTo(Math.cos(q - 0.13) * r * len, Math.sin(q - 0.13) * r * len); c.lineTo(Math.cos(q + 0.13) * r * len, Math.sin(q + 0.13) * r * len); }
+    c.fill();
+  }
+  c.restore();
+}
+function deflect(g, p, a, spd) {
+  const s = g.saveManager.data.stats; s.deflects = (s.deflects || 0) + 1; g.checkAchievements();
+  Object.assign(p, { isEnemy: false, reflected: true, style: "default", color: "#2f6fa8", appliesSlow: false, pierceLeft: 0, life: 2.5,
+    vx: Math.cos(a) * spd * 1.3, vy: Math.sin(a) * spd * 1.3, damage: Math.max(p.damage * 2, g.player.stats.attackDamage) });
+}
+{ const G = Game.prototype, B = BossSystem.prototype, E = Enemy.prototype;
+  const wrap = (o, k, f) => { const old = o[k]; o[k] = function(...a) { return f.call(this, old, ...a); }; };
+  const alive = (g, key) => g.enemyPool.items.filter(e => e.active && e.elite === key).length;
+  const clear = g => { g.warns = []; g.summonT = 7; };
+  function makeElite(g, x, y, def, key) {
+    const pool = g.enemyPool;
+    if (!pool.items.some(e => !e.active && !e.isBoss)) { const v = pool.items.find(e => e.active && !e.isBoss && !e.elite && !e.add); if (v) v.active = false; }
+    pool.spawn(x, y, def, g.difficultyMult);
+    const e = pool.items.find(e => e.active && !e.isBoss && e.x === x && e.y === y && !e.elite);
+    if (!e) return;
+    e.elite = key; e.hp = e.maxHp *= 4; e.contactDamage = Math.round(e.contactDamage * 1.5); e.speed *= 1.15; e.radius *= 2.1;
+  }
+  wrap(E, "spawn", function(o, ...a) { this.elite = null; return o.apply(this, a); });
+  wrap(E, "render", function(o, c, boil) {
+    if (!this.elite || !this.active) return o.call(this, c, boil);
+    sunburst(c, this.x, this.y, this.radius);
+    o.call(this, c, boil);
+  });
+  wrap(G, "startNewRun", function(o, ...a) {
+    const r = o.apply(this, a); clear(this); this.eliteNext = 7; this.elitePending = 0;
+    if (this.toastQueue) this.toastQueue = this.toastQueue.filter(t => t.tier !== "ELITE");
+    if (this.activeToast && this.activeToast.tier === "ELITE") this.activeToast = null;
+    return r;
+  });
+  wrap(G, "onEnemyKilled", function(o, e, ...a) {
+    if (!e.elite) return o.call(this, e, ...a);
+    const s = this.saveManager.data.stats, st = this.player.stats; s.eliteKills = (s.eliteKills || 0) + 1;
+    const by = s.elitesByType || (s.elitesByType = {});
+    by[e.def.id] = (by[e.def.id] || 0) + 1;
+    if (by[e.def.id] === 1) this.saveManager.save();
+    e.maxHp /= 4; e.contactDamage = Math.round(e.contactDamage / 1.5); // thralls copy base stats
+    const out = o.call(this, e, ...a);
+    st.addXp(st.xpToNext, this.player.onLevelUp); this.checkAchievements(); // exactly one level
+    return out;
+  });
+  wrap(G, "updatePlaying", function(o, dt) {
+    const r = o.call(this, dt);
+    if (this.tutorialVisible || this.stateMachine.current !== GameStates.PLAYING) return r;
+    while (this.player.stats.level >= this.eliteNext) {
+      this.eliteNext += 7; this.elitePending = Math.min(3, this.elitePending + 1);
+      this.toastQueue.push({ name: "An elite is coming", tier: "ELITE", color: "#8a5a00", bg: "#fff6dc", border: "#8a5a00", reward: 0 });
+    }
+    while (this.elitePending > 0 && alive(this, "wave") < 9) {
+      const f = this.player.stats.fov, a = Math.random() * Math.PI * 2, d = Math.hypot(this.width, this.height) * 0.5 * f + 50;
+      makeElite(this, this.camera.x + Math.cos(a) * d, this.camera.y + Math.sin(a) * d, this.pickEnemyType(), "wave"); this.elitePending--;
+    }
+    return r;
+  });
+  wrap(B, "reset", function(o) { o.call(this); clear(this.g); });
+  wrap(B, "win", function(o, at) { clear(this.g); return o.call(this, at); });
+  wrap(B, "update", function(o, dt) {
+    o.call(this, dt);
+    const g = this.g, p = g.player;
+    if (!this.list.some(b => b.active && !b.mini && b.k === 4)) return clear(g);
+    for (const w of g.warns) if ((w.t -= dt) <= 0) {
+      const dx = w.x - p.x, dy = w.y - p.y, d = Math.hypot(dx, dy);
+      if (d < 110) { const a = d > 1 ? Math.atan2(dy, dx) : 0; w.x = p.x + Math.cos(a) * 130; w.y = p.y + Math.sin(a) * 130; }
+      makeElite(g, w.x, w.y, w.def, "boss");
+    }
+    g.warns = g.warns.filter(w => w.t > 0);
+    if ((g.summonT -= dt) > 0) return;
+    g.summonT = 7;
+    const n = Math.min(3, 9 - alive(g, "boss") - g.warns.length), f = p.stats.fov, base = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = base + i * Math.PI * 2 / 3;
+      // an ellipse inside the view, never closer than 140 to the player
+      let dx = Math.cos(a) * g.width * f * 0.38, dy = Math.sin(a) * g.height * f * 0.38;
+      const k = Math.max(1, 140 / Math.hypot(dx, dy)); dx *= k; dy *= k;
+      g.warns.push({ x: p.x + dx, y: p.y + dy, t: 1.2, def: g.pickEnemyType() });
+    }
+  });
+  wrap(B, "draw", function(o, c, s) {
+    o.call(this, c, s);
+    for (const w of this.g.warns || []) {
+      SketchDrawer.circle(c, w.x, w.y, 18 + w.t * 16, { seed: 72 + s, strokeWidth: 4, color: "#b3201a" });
+      SketchDrawer.text(c, "!", w.x, w.y, 26, "#b3201a");
+    }
+  });
+}
+/* ===== 1s card lock ===== */
+{ const G = Game.prototype, open = G.openNextLevelUp, pick = G.pickLevelUpCard, render = G.render;
+  G.openNextLevelUp = function() { if (this.levelUpQueue > 0) this.cardsAt = performance.now(); return open.apply(this, arguments); };
+  G.pickLevelUpCard = function(i) {
+    if (performance.now() - (this.cardsAt || 0) < 1000 || !this.levelUpCards[i]) return;
+    const p = this.player, s = this.saveManager.data.stats;
+    const out = pick.apply(this, arguments);
+    for (const id of p.skills) s.bestStack = Math.max(s.bestStack || 0, p.stacks[id] || 0);
+    this.checkAchievements();
+    return out;
+  };
+  G.render = function() {
+    const out = render.apply(this, arguments), t = (performance.now() - (this.cardsAt || 0)) / 1000;
+    if (this.stateMachine.current === GameStates.LEVEL_UP && t < 1) {
+      const c = this.ctx, w = Math.min(220, this.width * 0.6), x = (this.width - w) / 2, y = this.height - 28 - (this.safeInsets.bottom || 0);
+      c.save(); c.fillStyle = "#fffdf8"; c.fillRect(x, y, w, 10); c.fillStyle = "#e8a91c"; c.fillRect(x, y, w * t, 10);
+      c.strokeStyle = "#23201c"; c.lineWidth = 2; c.strokeRect(x, y, w, 10); c.restore();
+    }
+    return out;
+  };
+}
+</script>
+
 </body>
 </html>
