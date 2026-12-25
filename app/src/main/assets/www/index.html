@@ -969,7 +969,7 @@
             { id: "sr6", tier: "superRare", name: "Unstoppable Force", desc: "Defeat 250 enemies in one run.", goal: 250, val: s => s.maxKillsInRun },
             { id: "sr7", tier: "superRare", name: "Iron Will", desc: "Survive 300 seconds in a run.", goal: 300, val: s => Math.floor(s.maxTime) },
             { id: "sr8", tier: "superRare", name: "Collector of Heroes", desc: "Unlock 6 playable characters.", goal: 6, val: (s, d) => d.unlockedCharacters.length },
-            { id: "sr9", tier: "superRare", name: "Meta Master", desc: "Buy 10 permanent upgrade tiers.", goal: 10, val: s => s.totalPermUpgradesBought },
+            { id: "sr9", tier: "superRare", name: "Meta Master", desc: "Buy 10 companion upgrades.", goal: 10, val: (s, d) => Object.values(d.companionLevels || {}).reduce((n, l) => n + l - 1, 0) },
             { id: "sr10", tier: "superRare", name: "Devastator", desc: "Deal 25,000 total damage.", goal: 25000, val: s => Math.floor(s.totalDamageDealt) },
 
             { id: "l1", tier: "legendary", name: "Ascended", desc: "Reach Level 50 in a single run.", goal: 50, val: s => s.maxLevel },
@@ -1011,10 +1011,10 @@
             { id: "y14", tier: "legendary", name: "Unbroken", desc: "180s total in War Wrath.", goal: 180, val: s => s.wrathTime || 0 },
             { id: "z0", tier: "rare", name: "Nine Lives", desc: "Play 9 different characters.", goal: 9, val: s => s.charsPlayed.length },
             { id: "z1", tier: "rare", name: "Healing Hands", desc: "Heal 5,000 HP in total.", goal: 5000, val: s => s.healed || 0 },
-            { id: "z2", tier: "superRare", name: "Full Roster", desc: "Play all 12 characters.", goal: 12, val: s => s.charsPlayed.length },
+            { id: "z2", tier: "superRare", name: "Full Roster", desc: "Play all 15 characters.", goal: 15, val: s => s.charsPlayed.length },
             { id: "z3", tier: "superRare", name: "Ascended Healer", desc: "Level 30 with +100% Heal Power.", goal: 1, val: s => s.ascended || 0 },
-            { id: "z4", tier: "legendary", name: "The Twelfth Champion", desc: "Unlock all 12 characters.", goal: 12, val: (s, d) => d.unlockedCharacters.length },
-            { id: "z5", tier: "legendary", name: "Master of All", desc: "Level 30 with all 12 characters.", goal: 12, val: s => Object.values(s.charMaxLevel || {}).filter(l => l >= 30).length },
+            { id: "z4", tier: "legendary", name: "The Fifteenth Champion", desc: "Unlock all 15 characters.", goal: 15, val: (s, d) => d.unlockedCharacters.length },
+            { id: "z5", tier: "legendary", name: "Master of All", desc: "Level 30 with all 15 characters.", goal: 15, val: s => Object.values(s.charMaxLevel || {}).filter(l => l >= 30).length },
             { id: "e1", tier: "common", name: "Elite Hunter", desc: "Defeat your first elite.", goal: 1, val: s => s.eliteKills || 0 },
             { id: "e2", tier: "rare", name: "Elite Breaker", desc: "Defeat 10 elites in total.", goal: 10, val: s => s.eliteKills || 0 },
             { id: "e3", tier: "superRare", name: "Elite Bane", desc: "Defeat 50 elites in total.", goal: 50, val: s => s.eliteKills || 0 },
@@ -1022,22 +1022,35 @@
             { id: "e5", tier: "rare", name: "Stacked Deck", desc: "Take one skill 5 times in a run.", goal: 5, val: s => s.bestStack || 0 },
             { id: "e6", tier: "legendary", name: "Into the Void", desc: "Defeat White Voided.", goal: 1, val: s => (s.bossKills || {})[4] || 0 },
             { id: "z6", tier: "legendary", name: "Total Mastery", desc: "Unlock 75 achievements.", goal: 75, val: (s, d) => d.unlockedAchievementIds.length },
-            { id: "z7", tier: "legendary", name: "Grand Completionist", desc: "Unlock all the others.", goal: 95, val: (s, d) => d.unlockedAchievementIds.length }
+            { id: "h0a", tier: "common", name: "The Cloaked Giant", desc: "Play a run as Warden.", goal: 1, val: s => s.charsPlayed.includes("warden") ? 1 : 0 },
+            { id: "h0b", tier: "superRare", name: "Earthshaker", desc: "Level 25 as Warden.", goal: 25, val: s => (s.charMaxLevel || {}).warden || 0 },
+            { id: "h0c", tier: "legendary", name: "Aftershock", desc: "Defeat 300 foes with shockwaves.", goal: 300, val: s => s.abilityKills.quake || 0 },
+            { id: "h1a", tier: "common", name: "Black Steel", desc: "Play a run as Dreaded.", goal: 1, val: s => s.charsPlayed.includes("dreaded") ? 1 : 0 },
+            { id: "h1b", tier: "superRare", name: "Lord of Terror", desc: "Level 25 as Dreaded.", goal: 25, val: s => (s.charMaxLevel || {}).dreaded || 0 },
+            { id: "h1c", tier: "legendary", name: "Run!", desc: "Terrify 500 enemies.", goal: 500, val: s => s.feared || 0 },
+            { id: "h2a", tier: "common", name: "First Sprout", desc: "Play a run as Druid.", goal: 1, val: s => s.charsPlayed.includes("druid") ? 1 : 0 },
+            { id: "h2b", tier: "superRare", name: "Archdruid", desc: "Level 25 as Druid.", goal: 25, val: s => (s.charMaxLevel || {}).druid || 0 },
+            { id: "h2c", tier: "legendary", name: "Overgrowth", desc: "Snare 500 enemies in vines.", goal: 500, val: s => s.snared || 0 },
+            { id: "z7", tier: "legendary", name: "Grand Completionist", desc: "Unlock all the others.", goal: 0, val: (s, d) => d.unlockedAchievementIds.length }
         ];
+
+        ACHIEVEMENTS.find(a => a.id === "z7").goal = ACHIEVEMENTS.length - 1;
 
         /**
          * ============================================================================
          * 2. COMPANION SYSTEM (6 Unlockable Sketch Companions — Immortal / No HP)
          * ============================================================================
          */
+        const companionLevelMultiplier = lv => 1 + (lv - 1) * 0.12;
         const COMPANIONS = [
             { id: "angryWolf", name: "Angry Wolf", role: "Melee", price: 350, desc: "Chases & bites nearby foes, leashed to you.", accent: "#6b4226", fill: "#d9cfc4" },
             { id: "elfFairy", name: "Elf Fairy", role: "Ranged", price: 550, desc: "Shoots bolts & grants a temporary shield.", accent: "#2d8a6d", fill: "#e1f7ef" },
             { id: "humanoidLizard", name: "Humanoid Lizard", role: "Support", price: 300, desc: "Auto-pulls XP drops toward the player.", accent: "#3d6b35", fill: "#e6f2e1" },
             { id: "darkGhost", name: "Dark Ghost", role: "Defense", price: 700, desc: "Intercepts & absorbs enemy projectiles.", accent: "#4b3869", fill: "#ebe4f5" },
-            { id: "floatingHand", name: "Floating Hand", role: "Melee", price: 450, desc: "Periodically shoves close enemies back.", accent: "#5e4c3e", fill: "#f2e8dc" },
-            { id: "stoneGolem", name: "Stone Golem", role: "Melee", price: 900, desc: "Slow slam AOE damages enemies around it.", accent: "#595550", fill: "#e3e0dc" }
+            { id: "floatingHand", name: "Floating Hand", role: "Melee", price: 450, desc: "Grabs a close enemy and pushes it away.", accent: "#5e4c3e", fill: "#f2e8dc" },
+            { id: "stoneGolem", name: "Stone Golem", role: "Melee", price: 900, desc: "Body blocks shots. Slam hurts foes & deflects shots.", accent: "#595550", fill: "#e3e0dc" }
         ];
+        COMPANIONS.sort((a, b) => a.price - b.price);
 
         function drawCompanionSprite(ctx, compId, x, y, r, angle = 0, bob = 0, seed = 300) {
             const { P, E, L, both, eyes, shadow } = sketchKit(ctx, r, seed, null), t = Math.sin(bob * 2) * 0.15;
@@ -1055,15 +1068,29 @@
             } else if (compId === "darkGhost") {
                 P([[0.5, -0.62], [-0.3, -0.75], [-1.3, -0.55 + t], [-0.75, -0.25], [-1.35, t], [-0.75, 0.25], [-1.3, 0.55 + t], [-0.3, 0.75], [0.5, 0.62]], "#5b4a78", 2);
                 both(s => E(0.55, s * 0.72, 0.24, 0.17, "#75619a")); E(0.2, 0, 0.6, 0.6, "#75619a", 2.1); E(0.38, 0, 0.3, 0.38, "#2b2238", 1.2); eyes(0.48, 0.16, "#e8dcff");
+            } else if (compId === "floatingHandGrip") {
+                E(-0.75, 0, 0.3, 0.42, "#5a3d74", 2);
+                both(s => { E(0.5, s * 0.62, 0.42, 0.17, "#f1d0aa", 1.7); E(0.93, s * 0.45, 0.17, 0.3, "#f1d0aa", 1.7); });
+                E(0.42, -0.2, 0.3, 0.13, "#f1d0aa", 1.6); E(0.42, 0.2, 0.3, 0.13, "#f1d0aa", 1.6);
+                E(-0.05, 0, 0.55, 0.56, "#f1d0aa", 2.1); L(-0.6, -0.4, -0.6, 0.4, 4, "#d9a726");
             } else if (compId === "floatingHand") {
                 E(-0.75, 0, 0.3, 0.42, "#5a3d74", 2);
                 [-0.42, -0.14, 0.14, 0.42].forEach(v => { E(0.55, v, 0.42, 0.14, "#f1d0aa", 1.6); L(0.55, v - 0.06, 0.55, v + 0.06, 1); });
                 P([[-0.35, 0.35], [0.2, 0.95], [0.55, 0.9], [0.2, 0.45]], "#f1d0aa"); E(-0.05, 0, 0.55, 0.56, "#f1d0aa", 2.1); L(-0.6, -0.4, -0.6, 0.4, 4, "#d9a726");
             } else if (compId === "stoneGolem") {
-                both(s => E(s * t, s * 0.42, 0.3, 0.23, "#6f6961"));
-                P([[-0.65, -0.55], [0.2, -0.72], [0.5, 0], [0.2, 0.72], [-0.65, 0.55]], "#97918a", 2.2);
-                both(s => { E(0.1, s * 0.82, 0.36, 0.3, "#847e76"); E(0.62, s * 0.78, 0.28, 0.26, "#6f6961"); });
-                E(0.2, 0, 0.36, 0.36, "#aaa49c"); eyes(0.4, 0.14, "#f29b38"); L(-0.5, -0.2, -0.15, 0.15, 1.3); E(-0.35, -0.42, 0.18, 0.12, "#7d9a5c", 0.8);
+                // Friendly guardian: round sandstone, mossy back with a flower, big eyes and a smile
+                const dot = (x, y, a, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x * r, y * r, a * r, 0, 7); ctx.fill(); };
+                both(s => E(0.12 + s * t, s * 0.48, 0.3, 0.22, "#b39a74"));
+                E(-0.2, 0, 0.7, 0.76, "#d9c29a", 2.2);
+                both(s => { E(0.08, s * 0.84, 0.33, 0.29, "#cbb289"); E(0.45 - s * t, s * 0.86, 0.23, 0.22, "#d9c29a"); });
+                P([[-0.86, -0.18], [-0.68, -0.56], [-0.24, -0.6], [-0.08, -0.2], [-0.2, 0.3], [-0.55, 0.56], [-0.82, 0.3]], "#8fbf6a", 1.4);
+                E(0.34, 0, 0.5, 0.56, "#eeddb9", 2.2);
+                both(s => { E(0.5, s * 0.23, 0.15, 0.16, "#ffffff", 1.3); dot(0.55, s * 0.23, 0.1, "#1f7f8c"); dot(0.58, s * 0.23 - 0.035, 0.035, "#ffffff"); dot(0.4, s * 0.42, 0.08, "rgba(232,110,110,0.55)"); });
+                ctx.strokeStyle = "#1a1a1a"; ctx.lineWidth = Math.max(1, r * 0.07); ctx.lineCap = "round";
+                ctx.beginPath(); ctx.arc(0.57 * r, 0, 0.2 * r, -1, 1); ctx.stroke();
+                both(s => E(-0.5 + s * 0.04, s * 0.22 + t * 0.3, 0.13, 0.19, "#5f9e4c", 1.1));
+                [0, 1, 2, 3, 4].forEach(i => E(-0.5 + Math.cos(i * 1.257) * 0.14, t * 0.3 + Math.sin(i * 1.257) * 0.14, 0.11, 0.11, "#f7a8bc", 1));
+                dot(-0.5, t * 0.3, 0.09, "#f6cf45");
             } else {
                 L(-0.45, 0, -0.95, t * 2, 6, "#4f8a46"); L(-0.95, t * 2, -1.4, -t, 3, "#4f8a46");
                 both(s => E(s * t, s * 0.42, 0.3, 0.18, "#4f8a46")); E(-0.1, 0, 0.45, 0.55, "#8a6a45", 2);
@@ -1129,12 +1156,14 @@
 
             reset(compId, px, py) {
                 this.id = compId || null;
+                this.radius = this.id === "stoneGolem" ? 26 : 13; // golem is double size
                 this.x = px - 38;
                 this.y = py - 24;
                 this.attackTimer = 0;
                 this.shieldTimer = 4.0;
                 this.slamTimer = 1.8;
                 this.shoveTimer = 1.5;
+                this.grab = null;
                 this.bobPhase = 0;
                 this.angle = 0;
             }
@@ -1142,13 +1171,14 @@
             update(dt, player, game) {
                 if (!this.id) return;
                 this.bobPhase += dt * 5.0;
-                const up = game.saveManager.getCompanionLevel(this.id) - 1, pw = 1 + up * 0.12, cd = 1 - up * 0.05;
+                const up = game.saveManager.getCompanionLevel(this.id) - 1, pw = companionLevelMultiplier(up + 1), cd = 1 - up * 0.05;
                 if (this.attackTimer > 0) this.attackTimer -= dt;
                 const ox0 = this.x, oy0 = this.y;
                 let look = null; // what this companion wants to face this frame
 
-                const followX = player.x - Math.cos(player.drawAngle ?? player.facingAngle) * 44;
-                const followY = player.y - Math.sin(player.drawAngle ?? player.facingAngle) * 44 - 10;
+                const gap = this.id === "stoneGolem" ? 60 : 44; // the big golem trails a bit further back
+                const followX = player.x - Math.cos(player.drawAngle ?? player.facingAngle) * gap;
+                const followY = player.y - Math.sin(player.drawAngle ?? player.facingAngle) * gap - 10;
 
                 if (this.id === "angryWolf") {
                     const target = game.findNearestEnemy(210);
@@ -1237,29 +1267,56 @@
                         }
                     }
                 } else if (this.id === "floatingHand") {
-                    this.x += (followX - this.x) * Math.min(1, dt * 6.5);
-                    this.y += (followY - this.y) * Math.min(1, dt * 6.5);
-                    look = game.findNearestEnemy(200);
+                    const range = 100 + up * 8;
                     this.shoveTimer -= dt;
-                    if (this.shoveTimer <= 0) {
-                        const enemies = game.enemyPool.items;
-                        let shoved = false;
-                        for (let i = 0; i < enemies.length; i++) {
-                            const e = enemies[i];
+                    let g = this.grab;
+                    // let go if the enemy died or its pool slot was reused
+                    if (g && (!g.e.active || g.e.born !== g.born)) g = this.grab = null;
+
+                    if (!g && this.shoveTimer <= 0) {
+                        let best = null, bd = range;
+                        for (const e of game.enemyPool.items) {
                             if (!e.active) continue;
-                            const dx = e.x - player.x, dy = e.y - player.y, d = Math.hypot(dx, dy) || 1;
-                            if (d < 100 + up * 8) {
-                                e.x += (dx / d) * 60;
-                                e.y += (dy / d) * 60;
-                                shoved = true;
+                            const d = Math.hypot(e.x - player.x, e.y - player.y) - e.radius;
+                            if (d < bd) { best = e; bd = d; }
+                        }
+                        if (best) g = this.grab = { e: best, born: best.born, t: 0, holding: false };
+                    }
+
+                    if (!g) {
+                        this.x += (followX - this.x) * Math.min(1, dt * 6.5);
+                        this.y += (followY - this.y) * Math.min(1, dt * 6.5);
+                        look = game.findNearestEnemy(200);
+                    } else {
+                        const e = g.e;
+                        look = e;
+                        g.t += dt;
+                        const out = Math.atan2(e.y - player.y, e.x - player.x), ux = Math.cos(out), uy = Math.sin(out);
+                        const grip = e.radius + this.radius * 0.6; // hand sits on the player side of the enemy
+                        if (!g.holding) {
+                            const dx = e.x - ux * grip - this.x, dy = e.y - uy * grip - this.y, d = Math.hypot(dx, dy);
+                            const step = 620 * dt;
+                            if (d <= step + 4 || g.t > 0.5) {
+                                g.holding = true; g.t = 0; g.ux = ux; g.uy = uy;
+                                game.particles.burst(e.x, e.y, "#f1d0aa", 4, "spark", 70, 3);
+                                game.audio.playCompanion("hand");
+                            } else {
+                                this.x += (dx / d) * step; this.y += (dy / d) * step;
                             }
                         }
-                        if (shoved) {
-                            this.shoveTimer = 3.0 * cd;
-                            game.particles.spawnRing(player.x, player.y, 18, 108, "#5e4c3e", 0.3, 2.6);
-                            game.audio.playCompanion("hand");
-                        } else {
-                            this.shoveTimer = 0.25;
+                        if (g.holding) {
+                            // bosses are too heavy to carry: they only get a short nudge
+                            const push = e.isBoss ? 90 : 380 + up * 25;
+                            e.x += g.ux * push * dt; e.y += g.uy * push * dt;
+                            if (!e.isBoss) e.held = 0.05;
+                            this.x = e.x - g.ux * grip; this.y = e.y - g.uy * grip;
+                            this.angle = Math.atan2(g.uy, g.ux);
+                            look = e;
+                            if (g.t >= 0.32) {
+                                this.grab = null;
+                                this.shoveTimer = 1.2 * cd;
+                                game.particles.burst(e.x, e.y, "#8c8780", 5, "dust", 80, 4);
+                            }
                         }
                     }
                 } else if (this.id === "stoneGolem") {
@@ -1268,6 +1325,7 @@
                     this.y += dy * Math.min(1, dt * 3.0);
                     const near = game.findNearestEnemy(260);
                     if (near && Math.hypot(near.x - this.x, near.y - this.y) < 160 + near.radius) look = near;
+                    this.blockShots(game, this.radius);
                     this.slamTimer -= dt;
                     if (this.slamTimer <= 0) {
                         this.slamTimer = 3.2 * cd;
@@ -1285,7 +1343,8 @@
                                 if (died) game.onEnemyKilled(e);
                             }
                         }
-                        game.particles.spawnRing(this.x, this.y, 14, 115, "#595550", 0.38, 3.2);
+                        this.deflectShots(game, 115 + up * 6);
+                        game.particles.spawnRing(this.x, this.y, 14, 115 + up * 6, "#595550", 0.38, 3.2);
                         game.particles.burst(this.x, this.y, "#8c8780", 6, "dust", 90, 5);
                         if (hitAny) game.audio.playCompanion("golem");
                     }
@@ -1297,10 +1356,35 @@
                 else if (Math.hypot(mx, my) > 14 * dt) this.angle = turnToward(this.angle, Math.atan2(my, mx), 9, dt);
             }
 
+            // Golem body: any enemy or boss shot that touches it is stopped
+            blockShots(game, reach) {
+                const hit = (x, y, r) => {
+                    if (Math.hypot(x - this.x, y - this.y) >= reach + r) return false;
+                    game.particles.burst(x, y, "#d9c29a", 5, "dust", 80, 4);
+                    return true;
+                };
+                for (const p of game.projectilePool.items) if (p.active && p.isEnemy && hit(p.x, p.y, p.radius)) p.active = false;
+                if (game.boss) for (const h of game.boss.hz) if (h.on && h.type === "shot" && hit(h.x, h.y, h.r)) h.on = false;
+            }
+
+            // Golem slam: shots in the blast fly back at whoever fired them
+            deflectShots(game, reach) {
+                const back = (p, o, born, x, y, vx, vy) => {
+                    const a = o && o.active && o.born === born ? Math.atan2(o.y - y, o.x - x) : Math.atan2(-vy, -vx);
+                    deflect(game, p, a, Math.hypot(vx, vy));
+                };
+                const inside = (x, y, r) => Math.hypot(x - this.x, y - this.y) < reach + r;
+                for (const p of game.projectilePool.items) if (p.active && p.isEnemy && inside(p.x, p.y, p.radius)) back(p, p.owner, p.born, p.x, p.y, p.vx, p.vy);
+                if (game.boss) for (const h of game.boss.hz) if (h.on && h.type === "shot" && inside(h.x, h.y, h.r)) {
+                    const q = game.projectilePool.spawn(h.x, h.y, 0, 0, h.dmg, true);
+                    if (q) { back(q, h.owner, h.born, h.x, h.y, h.vx, h.vy); h.on = false; }
+                }
+            }
+
             render(ctx, boilSeed = 0) {
                 if (!this.id) return;
                 const bob = Math.sin(this.bobPhase) * 2.4;
-                drawCompanionSprite(ctx, this.id, this.x, this.y, this.radius, this.angle, bob, 320 + boilSeed);
+                drawCompanionSprite(ctx, this.grab && this.grab.holding ? "floatingHandGrip" : this.id, this.x, this.y, this.radius, this.angle, bob, 320 + boilSeed);
             }
         }
 
@@ -1309,19 +1393,10 @@
          * 2B. PERSISTENCE (Versioned localStorage SaveManager with migration)
          * ============================================================================
          */
-        const SAVE_KEY = "sketch_survivor_save_v1";
+        const TEST_MODE = true; // set to false for normal play
+        // test mode uses its own save slot, so your real progress is left alone
+        const SAVE_KEY = TEST_MODE ? "sketch_survivor_test_v1" : "sketch_survivor_save_v1";
         const SAVE_VERSION = 3;
-
-        const PERM_UPGRADES = [
-            { id: "maxHp", name: "Max Health", desc: "+15 Max HP per level", baseCost: 60, costStep: 50, abbr: "HP" },
-            { id: "maxMana", name: "Max Mana", desc: "+12 Max Mana per level", baseCost: 35, costStep: 30, abbr: "MP" },
-            { id: "attackDamage", name: "Attack Dmg", desc: "+4 Attack Dmg per level", baseCost: 50, costStep: 45, abbr: "AD" },
-            { id: "abilityDamage", name: "Ability Dmg", desc: "+6 Ability Dmg per level", baseCost: 50, costStep: 45, abbr: "AP" },
-            { id: "moveSpeed", name: "Move Speed", desc: "+4% Move Speed per level", baseCost: 45, costStep: 40, abbr: "SP" },
-            { id: "damageReduction", name: "Armor / DR", desc: "+2% Dmg Reduction per lv", baseCost: 55, costStep: 50, abbr: "DR" },
-            { id: "lifesteal", name: "Lifesteal", desc: "+0.8% Lifesteal per level", baseCost: 60, costStep: 55, abbr: "LS" },
-            { id: "goldGain", name: "Gold Gain", desc: "+10% Gold earned per lv", baseCost: 80, costStep: 70, abbr: "GG" }
-        ];
 
         class SaveManager {
             constructor() {
@@ -1352,7 +1427,6 @@
                     maxKillsInRun: 0,
                     maxTime: 0,
                     secondWindTriggers: 0,
-                    totalPermUpgradesBought: 0,
                     abilityKills: { swordSpin: 0, quickDash: 0, woundHeal: 0, arrowBurst: 0, elementalOrbit: 0, potionRush: 0 }
                 };
             }
@@ -1360,18 +1434,14 @@
             createDefault() {
                 return {
                     version: SAVE_VERSION,
-                    gold: 0,
+                    gold: 0, diamonds: 50, fragments: {}, adAt: 0,
                     tutorialSeen: false,
                     audioMuted: false,
                     unlockedCharacters: ["warrior"],
                     unlockedCompanions: [],
                     equippedCompanion: null,
                     companionLevels: {},
-                    musicVol: 10, sfxVol: 10, autoRes: true, dmgNumbers: true,
-                    upgrades: {
-                        maxHp: 0, maxMana: 0, attackDamage: 0, abilityDamage: 0,
-                        moveSpeed: 0, damageReduction: 0, lifesteal: 0, goldGain: 0
-                    },
+                    musicVol: 10, sfxVol: 10, autoRes: true, dmgNumbers: true, screenFx: true,
                     bestRun: {
                         highestLevel: 1, mostKills: 0, highestGold: 0, longestTime: 0
                     },
@@ -1389,11 +1459,11 @@
                         const def = this.createDefault();
                         const defStats = this.createDefaultStats();
                         const ps = parsed.stats || {};
-                        const mergedUpgrades = Object.assign({}, def.upgrades, parsed.upgrades || {});
-                        const boughtTotal = Object.values(mergedUpgrades).reduce((a, b) => a + (Number(b) || 0), 0);
 
                         this.data = {
                             version: SAVE_VERSION,
+                            diamonds: Number.isFinite(parsed.diamonds) ? Math.max(0, parsed.diamonds) : 50,
+                            fragments: Object.assign({}, parsed.fragments), adAt: Number(parsed.adAt) || 0,
                             gold: typeof parsed.gold === "number" ? Math.max(0, Math.floor(parsed.gold)) : 0,
                             tutorialSeen: !!parsed.tutorialSeen,
                             audioMuted: !!parsed.audioMuted,
@@ -1402,11 +1472,11 @@
                                 : ["warrior"],
                             unlockedCompanions: Array.isArray(parsed.unlockedCompanions) ? Array.from(new Set(parsed.unlockedCompanions)) : [],
                             equippedCompanion: typeof parsed.equippedCompanion === "string" ? parsed.equippedCompanion : null,
-                            upgrades: mergedUpgrades,
                             companionLevels: Object.assign({}, parsed.companionLevels || {}),
                             musicVol: Number.isFinite(parsed.musicVol) ? parsed.musicVol : 10,
                             sfxVol: Number.isFinite(parsed.sfxVol) ? parsed.sfxVol : 10,
                             autoRes: parsed.autoRes !== false,
+                            screenFx: parsed.screenFx !== false,
                             dmgNumbers: parsed.dmgNumbers !== false,
                             bestRun: Object.assign({}, def.bestRun, parsed.bestRun || {}),
                             unlockedAchievementIds: Array.isArray(parsed.unlockedAchievementIds) ? Array.from(new Set(parsed.unlockedAchievementIds)) : [],
@@ -1415,9 +1485,9 @@
                                 charMaxLevel: Object.assign({}, ps.charMaxLevel || {}),
                                 charsPlayed: Array.isArray(ps.charsPlayed) ? Array.from(new Set(ps.charsPlayed)) : [],
                                 abilityKills: Object.assign({}, defStats.abilityKills, ps.abilityKills || {}),
-                                totalPermUpgradesBought: Math.max(boughtTotal, Number(ps.totalPermUpgradesBought) || 0)
                             })
                         };
+                        delete this.data.stats.totalPermUpgradesBought;
                         this.save();
                     } else {
                         this.data = this.createDefault(); this.save();
@@ -1429,6 +1499,7 @@
             }
 
             save() {
+                if (TEST_MODE) this.data.gold = 9999999; // refills after every purchase
                 if (!this.storageAvailable) return;
                 try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); }
                 catch (_) {
@@ -1450,14 +1521,6 @@
                 this.save(); return true;
             }
             isCompanionUnlocked(compId) { return this.data.unlockedCompanions.includes(compId); }
-            buyCompanion(compDef) {
-                if (this.isCompanionUnlocked(compDef.id) || this.data.gold < compDef.price) return false;
-                this.data.gold -= compDef.price;
-                this.data.stats.totalGoldSpent += compDef.price;
-                this.data.unlockedCompanions.push(compDef.id);
-                this.data.equippedCompanion = compDef.id;
-                this.save(); return true;
-            }
             toggleEquipCompanion(compId) {
                 if (!this.isCompanionUnlocked(compId)) return false;
                 this.data.equippedCompanion = this.data.equippedCompanion === compId ? null : compId;
@@ -1470,18 +1533,6 @@
                 if (!this.isCompanionUnlocked(id) || lv >= 10 || this.data.gold < cost) return false;
                 this.data.gold -= cost; this.data.stats.totalGoldSpent += cost;
                 (this.data.companionLevels || (this.data.companionLevels = {}))[id] = lv + 1;
-                this.save(); return true;
-            }
-            getUpgradeLevel(id) { return this.data.upgrades[id] || 0; }
-            getUpgradeCost(upgDef) { return upgDef.baseCost + this.getUpgradeLevel(upgDef.id) * upgDef.costStep; }
-            buyUpgrade(upgDef) {
-                const lv = this.getUpgradeLevel(upgDef.id);
-                                const cost = this.getUpgradeCost(upgDef);
-                if (this.data.gold < cost) return false;
-                this.data.gold -= cost;
-                this.data.stats.totalGoldSpent += cost;
-                this.data.upgrades[upgDef.id] = lv + 1;
-                this.data.stats.totalPermUpgradesBought += 1;
                 this.save(); return true;
             }
             recordRunEnd(level, kills, goldEarned, timeSec, charId) {
@@ -1727,20 +1778,19 @@
          */
         class PlayerStats {
             constructor() { this.reset(); }
-            reset(base = null, metaUpgrades = null) {
-                const u = metaUpgrades || {};
+            reset(base = null) {
                 this.attackSpeed = 1; this.fov = 1; this.healPower = 1; this.floor = 0; this.healed = 0;
-                this.maxHp = (base ? base.maxHp : 100) + (u.maxHp || 0) * 15;
+                this.maxHp = (base ? base.maxHp : 100);
                 this.hp = this.maxHp;
-                this.maxMana = (base ? base.maxMana : 100) + (u.maxMana || 0) * 12;
+                this.maxMana = (base ? base.maxMana : 100);
                 this.mana = this.maxMana;
                 this.manaRegen = base ? (base.manaRegen || 5.0) : 5.0;
                 this.level = 1; this.xp = 0; this.xpToNext = 40; this.lsBudget = this.maxHp * 0.06;
-                this.moveSpeed = Math.round((base ? base.moveSpeed : 250) * (1 + (u.moveSpeed || 0) * 0.04));
-                this.damageReduction = Math.min(0.75, (base ? base.damageReduction : 0.05) + (u.damageReduction || 0) * 0.02);
-                this.lifesteal = (base ? base.lifesteal : 0.03) + (u.lifesteal || 0) * 0.008;
-                this.attackDamage = (base ? base.attackDamage : 26) + (u.attackDamage || 0) * 4;
-                this.abilityDamage = (base ? base.abilityDamage : 40) + (u.abilityDamage || 0) * 6;
+                this.moveSpeed = Math.round((base ? base.moveSpeed : 250));
+                this.damageReduction = Math.min(0.75, (base ? base.damageReduction : 0.05));
+                this.lifesteal = (base ? base.lifesteal : 0.03);
+                this.attackDamage = (base ? base.attackDamage : 26);
+                this.abilityDamage = (base ? base.abilityDamage : 40);
             }
             get hp() { return this._hp; }
             set hp(v) { if (v > this._hp) this.healed += v - this._hp; this._hp = v; }
@@ -1780,6 +1830,17 @@
          * 8. 15-SKILL POOL & 24 ABILITY UPGRADE VARIATIONS
          * ============================================================================
          */
+        const HERO_STATS = {"shockHammer": [["Iron Muscles", "IM", "+5 attack dmg, +10 max HP.", {"attackDamage": 5, "maxHp": 10}], ["Stone Skin", "ST", "+2% reduction, +15 max HP.", {"damageReduction": 0.02, "maxHp": 15}], ["Titan Stride", "TS", "+4% move, +3 attack dmg.", {"move": 0.04, "attackDamage": 3}]], "dreadAura": [["Grim Vigor", "GV", "+0.8% lifesteal, +10 max HP.", {"lifesteal": 0.008, "maxHp": 10}], ["Night Stride", "NS", "+4% move, +6% atk speed.", {"move": 0.04, "attackSpeed": 0.06}], ["Dark Edge", "DE", "+4 attack and ability dmg.", {"attackDamage": 4, "abilityDamage": 4}]], "wildVines": [["Sap Flow", "SA", "+12 mana, +0.8 regen.", {"maxMana": 12, "manaRegen": 0.8}], ["Elder Wisdom", "EW", "+7 ability dmg, +6% heal power.", {"abilityDamage": 7, "healPower": 0.06}], ["Forest Step", "FS", "+4% move, +5% view.", {"move": 0.04, "fov": 0.05}]]};
+        const STAT_CAPS = { damageReduction: 0.7, lifesteal: 0.12, attackSpeed: 2.5, healPower: 2.5, fov: 1.5, moveSpeed: 360 };
+        function addStats(p, gain) {
+            for (let [k, v] of Object.entries(gain)) {
+                if (k === "move") { k = "moveSpeed"; v = Math.round(p.moveSpeed * v); }
+                p[k] = k in STAT_CAPS ? Math.max(p[k], Math.min(STAT_CAPS[k], p[k] + v)) : p[k] + v;
+                if (k === "maxHp") p.hp += v;
+                if (k === "maxMana") p.mana += v;
+            }
+        }
+
         const SKILL_POOL = [
             { id: "zealot", name: "Zealot's Rhythm", abbr: "ZR", desc: "+20% Attack Speed.", inf: false },
             { id: "eagle", name: "Eagle Eye", abbr: "EE", desc: "+10% view (max 150%), longer shots, +6% shot damage.", inf: true },
@@ -1815,6 +1876,7 @@
 { id: "glass", name: "Glass Cannon", abbr: "GC", desc: "+25% AD/AP, -15% max HP.", inf: false },
 { id: "secondWind", name: "Second Wind", abbr: "SW", desc: "Revive once with 40% HP." }
         ];
+        SKILL_POOL.push(...[["aftershock", "Aftershock", "AF", "Shockwaves deal +30% damage.", true, "shockHammer"], ["seismic", "Seismic Force", "SF", "Shockwaves stun 0.5s longer.", false, "shockHammer"], ["bulwark", "Cloaked Bulwark", "CB", "+8% damage reduction.", false, "shockHammer"], ["menace", "Menace", "MN", "Fleeing foes take +25% damage.", false, "dreadAura"], ["harvest", "Soul Harvest", "SH", "Kills restore 0.5% max HP.", true, "dreadAura"], ["blacksteel", "Black Steel", "BS", "+12% Attack Dmg.", true, "dreadAura"], ["bloom", "Healing Bloom", "HB", "Stand in vines to regenerate.", true, "wildVines"], ["seedling", "Scattered Seeds", "SS", "+2 vine patches per cast.", false, "wildVines"], ["bark", "Barkskin", "BK", "+4% reduction, +12 max HP.", true, "wildVines"]].map(([id, name, abbr, desc, inf, hero]) => ({ id, name, abbr, desc, inf, hero })));
 
         const ABILITY_UPGRADES = {
             holySmite: [{ id: "cs_cnt", name: "More Light", abbr: "N+", desc: "+1 smite.", maxStacks: Infinity },{ id: "cs_rad", name: "Wide Judgment", abbr: "R+", desc: "Larger smite radius.", maxStacks: Infinity },{ id: "cs_echo", name: "Aftershock", abbr: "EC", desc: "Delayed second smite.", maxStacks: Infinity },{ id: "cs_cd", name: "Swift Prayer", abbr: "CD", desc: "-30% cooldown.", maxStacks: Infinity }],
@@ -1868,6 +1930,7 @@
          * 9. ABILITIES & 6 PLAYABLE CHARACTERS
          * ============================================================================
          */
+        ABILITY_UPGRADES.shockHammer = [["wd_dur", "Long March", "D+", "+2s hammer fury."], ["wd_rad", "Wide Impact", "RD", "Bigger shockwaves."], ["wd_cd", "Relentless", "CD", "-30% cooldown."]].map(([id, name, abbr, desc]) => ({ id, name, abbr, desc, maxStacks: Infinity })); ABILITY_UPGRADES.dreadAura = [["dr_dur", "Lingering Dread", "D+", "+1.5s fear."], ["dr_rot", "Creeping Doom", "RT", "Fleeing foes take damage."], ["dr_cd", "Dark Presence", "CD", "-30% cooldown."]].map(([id, name, abbr, desc]) => ({ id, name, abbr, desc, maxStacks: Infinity })); ABILITY_UPGRADES.wildVines = [["dv_rad", "Deep Roots", "RD", "Larger vines."], ["dv_dmg", "Thorned Vines", "DM", "+30% vine damage."], ["dv_cd", "Fast Growth", "CD", "-30% cooldown."]].map(([id, name, abbr, desc]) => ({ id, name, abbr, desc, maxStacks: Infinity }));
         Object.values(ABILITY_UPGRADES).forEach(l => l.push({ id: "mastery", name: "Ability Mastery", abbr: "AM", desc: "+8 Ability Dmg, -3% cooldown.", maxStacks: Infinity }));
 
         class Ability {
@@ -1887,7 +1950,7 @@
                 this.vfxTimer = 0;
                 this.smites = Array.from({ length: 96 }, () => ({ on: false }));
                 this.zombies = Array.from({ length: 25 }, () => ({ on: false })); this.grave = []; this.shards = []; this.armed = false;
-                this.wardT = 0; this.staticT = 0;
+                this.wardT = 0; this.staticT = 0; this.vines = []; this.quakeT = 0;
             }
             smite(x, y, delay, mult) { const m = this.smites.find(s => !s.on); if (m) Object.assign(m, { on: true, x, y, t: delay, fx: 0, mult, cast: this.casts }); }
             hurt(game, x, y, radius, dmg, src) {
@@ -1895,7 +1958,80 @@
                 for (const e of game.enemyPool.items) if (e.active && Math.hypot(e.x - x, e.y - y) < radius + e.radius) { n++; game.recordDamage(dmg); game.dmgNumbers.spawn(e.x, e.y, dmg, "#d9a726"); if (src === "holySmite") { const q = game.saveManager.data.stats; q.smiteDmg = (q.smiteDmg || 0) + dmg; } if (e.takeDamage(dmg)) game.onEnemyKilled(e, src); }
                 return n;
             }
+            quake(game, x, y) {
+                if (this.quakeT > 0) return;
+                this.quakeT = 0.45; const st = game.player.stats, q = game.saveManager.data.stats;
+                const k = game.player.stacks, rad = 100 + this.getStacks("wd_rad") * 20;
+                game.particles.spawnRing(x, y, 12, rad, "#7a48a0", 0.28, 4);
+                for (const e of game.enemyPool.items) {
+                    if (!e.active) continue;
+                    const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
+                    if (d > rad + e.radius) continue;
+                    if (!e.isBoss) { e.x += dx / d * 36; e.y += dy / d * 36; }
+                    if (!(e.stunTimer > 0)) e.vuln = 1;
+                    e.stunTimer = Math.max(e.stunTimer || 0, k.seismic ? 1.5 : 1);
+                    const dmg = st.abilityDamage * 0.5 * (1 + 0.3 * (k.aftershock || 0)); game.recordDamage(dmg); game.dmgNumbers.spawn(e.x, e.y, dmg, "#7a48a0");
+                    if (e.takeDamage(dmg)) { q.abilityKills.quake = (q.abilityKills.quake || 0) + 1; game.onEnemyKilled(e, "hammer"); }
+                }
+            }
+            dread(game) {
+                const q = game.saveManager.data.stats;
+                for (const e of game.enemyPool.items) if (e.active && !e.isBoss && !e.elite) {
+                    if (!(e.fearTimer > 0)) q.feared = (q.feared || 0) + 1;
+                    e.fearTimer = this.activeTimer;
+                }
+            }
+            growVines(player, game) {
+                for (let i = 0, n = player.stacks.seedling ? 10 : 8; i < n; i++) {
+                    const a = i * 0.785 + Math.random() * 0.5, d = i < 2 ? 70 : 130 + Math.random() * 200;
+                    if (this.vines.length >= 16) break;
+                    const arms = Array.from({ length: 6 }, (_, k) => ({ a: k * 1.047 + Math.random(), b: (Math.random() - 0.5) * 1.2 }));
+                    this.vines.push({ x: player.x + Math.cos(a) * d, y: player.y + Math.sin(a) * d, r: 10, t: 0, tick: 0, fade: 1, arms });
+                }
+            }
+            updateVines(dt, game) {
+                const st = game.player.stats, q = game.saveManager.data.stats;
+                for (let i = this.vines.length - 1; i >= 0; i--) {
+                    const v = this.vines[i], growing = (v.t += dt) < 4;
+                    if (growing) v.r = 10 + (120 + this.getStacks("dv_rad") * 25) * Math.min(1, v.t / 4);
+                    const hit = (v.tick -= dt) <= 0; if (hit) v.tick = 0.5;
+                    let held = 0;
+                    const bloom = game.player.stacks.bloom;
+                    if (bloom && Math.hypot(game.player.x - v.x, game.player.y - v.y) < v.r) this.bloomed = bloom;
+                    for (const e of game.enemyPool.items) {
+                        if (!e.active || e.isBoss) continue;
+                        if (growing && e.vine !== v && !(e.vine && this.vines.includes(e.vine)) && Math.hypot(e.x - v.x, e.y - v.y) < v.r + e.radius) { e.vine = v; q.snared = (q.snared || 0) + 1; }
+                        if (e.vine !== v) continue;
+                        held++; if (!(e.stunTimer > 0)) e.vuln = 1; e.stunTimer = Math.max(e.stunTimer || 0, 0.25);
+                        if (hit) { const dmg = st.abilityDamage * 0.3 * (1 + 0.3 * this.getStacks("dv_dmg")); game.recordDamage(dmg); game.dmgNumbers.spawn(e.x, e.y, dmg, "#4f8a3c"); if (e.takeDamage(dmg)) game.onEnemyKilled(e, "vine"); }
+                    }
+                    if (!growing && !held && (v.fade -= dt * 2) <= 0) this.vines.splice(i, 1);
+                }
+            }
+            drawVines(ctx) {
+                if (!this.vines || !this.vines.length) return;
+                ctx.save(); ctx.lineCap = "round";
+                for (const v of this.vines) {
+                    ctx.globalAlpha = Math.max(0, v.fade); ctx.beginPath();
+                    for (const m of v.arms) { ctx.moveTo(v.x, v.y); ctx.quadraticCurveTo(v.x + Math.cos(m.a + m.b) * v.r * 0.6, v.y + Math.sin(m.a + m.b) * v.r * 0.6, v.x + Math.cos(m.a) * v.r, v.y + Math.sin(m.a) * v.r); }
+                    ctx.strokeStyle = "#1a1a1a"; ctx.lineWidth = 8; ctx.stroke(); ctx.strokeStyle = "#4f8a3c"; ctx.lineWidth = 4.5; ctx.stroke();
+                    ctx.fillStyle = "#8ac45a"; for (const m of v.arms) { ctx.beginPath(); ctx.ellipse(v.x + Math.cos(m.a) * v.r, v.y + Math.sin(m.a) * v.r, 8, 4, m.a, 0, 7); ctx.fill(); }
+                }
+                ctx.restore();
+            }
             updateMinions(dt, player, game) {
+                if (this.quakeT > 0) this.quakeT -= dt;
+                if (this.id === "dreadAura" && this.activeTimer > 0) {
+                    this.dread(game);
+                    const n = this.getStacks("dr_rot");
+                    if (n && (this.rotT = (this.rotT || 0) - dt) <= 0) {
+                        this.rotT = 0.5;
+                        for (const e of game.enemyPool.items) if (e.active && e.fearTimer > 0) { const d = player.stats.abilityDamage * 0.15 * n; game.recordDamage(d); if (e.takeDamage(d)) game.onEnemyKilled(e, "dread"); }
+                    }
+                }
+                this.bloomed = 0;
+                if (this.vines && this.vines.length) this.updateVines(dt, game);
+                if (this.bloomed) player.stats.hp = Math.min(player.stats.maxHp, player.stats.hp + player.stats.maxHp * 0.01 * this.bloomed * player.stats.healPower * dt);
                 const st = player.stats, q = game.saveManager.data.stats;
                 for (const s of this.smites || []) {
                     if (!s.on) continue;
@@ -1917,6 +2053,10 @@
                     const range = z.ranged ? 200 : b.radius + 4, sp = (leash > 600 ? 420 : 130 + this.getStacks("nc_cd") * 30) * z.spd;
                     const gapLeft = d - (tx.radius + (tx === foe ? range : z.gap)), ux = (tx.x - z.x) / d, uy = (tx.y - z.y) / d;
                     b.lift = 0;
+                    if (tx === foe && !z.ranged && d < foe.radius + 160) {
+                        const slot = this.zombies.indexOf(z) * 2.4, reach = foe.radius + b.radius + 3, k = Math.min(1, 4 * dt);
+                        z.x += (foe.x + Math.cos(slot) * reach - z.x) * k; z.y += (foe.y + Math.sin(slot) * reach - z.y) * k;
+                    }
                     if (gapLeft > 0) {
                         b.mt += dt;
                         const m = gait(b.def.id, b.mt, d);
@@ -1993,7 +2133,7 @@
             addUpgrade(upgId) {
                 this.upgradeStacks[upgId] = (this.upgradeStacks[upgId] || 0) + 1;
                 if (upgId === "mastery") this.cooldown = Math.max(3, this.cooldown * 0.97);
-                if (["hd_cd","ds_cd","hx_cd","cs_cd","nc_cd","ww_cd"].includes(upgId)) this.cooldown *= 0.7;
+                if (["hd_cd","ds_cd","hx_cd","cs_cd","nc_cd","ww_cd","wd_cd","dr_cd","dv_cd"].includes(upgId)) this.cooldown *= 0.7;
                 if (upgId === "ss_cd") this.cooldown = Math.max(7, this.cooldown * 0.7);
                 if (upgId === "qd_cd" || upgId === "wh_cd" || upgId === "ab_cd" || upgId === "eo_cd" || upgId === "pr_cd") {
                     this.cooldown = Math.max(this.baseCooldown * 0.5, this.cooldown * 0.8);
@@ -2005,11 +2145,18 @@
                 player.stats.mana -= this.manaCost; this.cooldownTimer = this.cooldown;
                 this.activeTimer = this.duration; this.tickTimer = 0;
 
-                game.audio.playAbility({ holyDefense: "woundHeal", disciplinedStrike: "potionRush", hexParalysis: "elementalOrbit", holySmite: "elementalOrbit", undeadSummon: "woundHeal", warWrath: "potionRush" }[this.id] || this.id);
+                game.audio.playAbility({ holyDefense: "woundHeal", disciplinedStrike: "potionRush", hexParalysis: "elementalOrbit", holySmite: "elementalOrbit", undeadSummon: "woundHeal", warWrath: "potionRush", shockHammer: "swordSpin", dreadAura: "elementalOrbit", wildVines: "woundHeal" }[this.id] || this.id);
                 game.saveManager.data.stats.totalAbilityCasts += 1;
                 game.checkAchievements();
 
-                if (this.id === "holySmite") {
+                if (this.id === "shockHammer" || this.id === "dreadAura") {
+                    this.activeTimer = this.duration + this.getStacks("wd_dur") * 2 + this.getStacks("dr_dur") * 1.5;
+                    this.cooldownTimer = this.cdMax = Math.max(this.cooldown, this.activeTimer + 4);
+                }
+                if (this.id === "shockHammer") { this.quakeT = 0; player.fireCooldown = 0; game.particles.spawnRing(player.x, player.y, 14, 70, "#7a48a0", 0.3, 4); }
+                else if (this.id === "dreadAura") { game.particles.spawnRing(player.x, player.y, 20, 320, "#26262b", 0.5, 5); this.dread(game); }
+                else if (this.id === "wildVines") this.growVines(player, game);
+                else if (this.id === "holySmite") {
                     this.casts = (this.casts || 0) + 1; this.castHits = 0; this.trio = false;
                     const near = game.enemyPool.items.filter(e => e.active && Math.abs(e.x - player.x) < game.width * 0.5 * player.stats.fov && Math.abs(e.y - player.y) < game.height * 0.5 * player.stats.fov).sort(() => Math.random() - 0.5);
                     for (let i = 0; i < 3 + this.getStacks("cs_cnt"); i++) {
@@ -2247,7 +2394,7 @@
                 }
             }
             renderIcon(ctx, cx, cy, r) {
-                if (["holyDefense","disciplinedStrike","hexParalysis","holySmite","undeadSummon","warWrath"].includes(this.id)) SketchDrawer.text(ctx, { holyDefense: "✚", disciplinedStrike: "≋", hexParalysis: "✶", holySmite: "☼", undeadSummon: "☠", warWrath: "⚔" }[this.id], cx, cy, r, "#23201c");
+                if (["holyDefense","disciplinedStrike","hexParalysis","holySmite","undeadSummon","warWrath","shockHammer","dreadAura","wildVines"].includes(this.id)) SketchDrawer.text(ctx, { holyDefense: "✚", disciplinedStrike: "≋", hexParalysis: "✶", holySmite: "☼", undeadSummon: "☠", warWrath: "⚔", shockHammer: "⚒", dreadAura: "☗", wildVines: "❦" }[this.id], cx, cy, r, "#23201c");
                 if (this.id === "swordSpin") { SketchDrawer.line(ctx, cx - r * 0.5, cy + r * 0.5, cx + r * 0.5, cy - r * 0.5, 601, 0.5, 3.0, "#23201c"); SketchDrawer.line(ctx, cx - r * 0.3, cy + r * 0.1, cx + r * 0.1, cy + r * 0.3, 602, 0.4, 2.2, "#23201c"); }
                 else if (this.id === "quickDash") { SketchDrawer.line(ctx, cx - r * 0.5, cy - 5, cx + r * 0.4, cy - 5, 603, 0.5, 2.4, "#23201c"); SketchDrawer.line(ctx, cx - r * 0.3, cy + 5, cx + r * 0.5, cy + 5, 604, 0.5, 2.4, "#23201c"); }
                 else if (this.id === "woundHeal") { SketchDrawer.line(ctx, cx, cy - r * 0.45, cx, cy + r * 0.45, 605, 0.4, 4.0, "#2d8a4e"); SketchDrawer.line(ctx, cx - r * 0.45, cy, cx + r * 0.45, cy, 606, 0.4, 4.0, "#2d8a4e"); }
@@ -2260,14 +2407,18 @@
         const CHARACTERS = [
             { id: "warrior", name: "Warrior", role: "Melee", price: 0, abilityDef: { id: "swordSpin", name: "Sword Spin", manaCost: 30, cooldown: 12, duration: 4 }, desc: "Sword Spin: 4s AoE blade", stats: { maxHp: 150, maxMana: 90, manaRegen: 4.5, moveSpeed: 240, damageReduction: 0.18, lifesteal: 0.02, attackDamage: 30, abilityDamage: 38 }, accent: "#4a657d", fill: "#e6ecf0" },
             { id: "archer", name: "Archer", role: "Ranged", price: 250, abilityDef: { id: "arrowBurst", name: "Arrow Burst", manaCost: 25, cooldown: 9, duration: 0 }, desc: "Arrow Burst: 8-way volley", stats: { maxHp: 95, maxMana: 105, manaRegen: 5.5, moveSpeed: 260, damageReduction: 0.04, lifesteal: 0.01, attackDamage: 26, abilityDamage: 36 }, accent: "#3d5e39", fill: "#e7f0e6" },
-            { id: "beastman", name: "Beastman", role: "Melee", price: 400, abilityDef: { id: "woundHeal", name: "Wound Heal", manaCost: 25, cooldown: 15, duration: 0 }, desc: "Wound Heal: restore HP", stats: { maxHp: 140, maxMana: 95, manaRegen: 4.8, moveSpeed: 255, damageReduction: 0.1, lifesteal: 0.05, attackDamage: 29, abilityDamage: 40 }, accent: "#6e4b30", fill: "#f0e8df" },
-            { id: "assassin", name: "Assassin", role: "Melee", price: 600, abilityDef: { id: "quickDash", name: "Quick Dash", manaCost: 15, cooldown: 4, duration: 0.15 }, desc: "Dash that causes Bleed", stats: { maxHp: 110, maxMana: 100, manaRegen: 6, moveSpeed: 290, damageReduction: 0.08, lifesteal: 0.035, attackDamage: 32, abilityDamage: 35 }, accent: "#3d314a", fill: "#ebe6f0" },
-            { id: "alchemist", name: "Alchemist", role: "Ranged", price: 850, abilityDef: { id: "potionRush", name: "Potion Rush", manaCost: 30, cooldown: 26, duration: 12 }, desc: "Speed + toxic trail", stats: { maxHp: 100, maxMana: 115, manaRegen: 5.8, moveSpeed: 255, damageReduction: 0.06, lifesteal: 0.015, attackDamage: 24, abilityDamage: 42 }, accent: "#387059", fill: "#e6f2ed" },
-            { id: "mage", name: "Mage", role: "Ranged", price: 1100, abilityDef: { id: "elementalOrbit", name: "Elemental Orbit", manaCost: 35, cooldown: 18, duration: 8 }, desc: "Elemental Orbit: 4 orbs", stats: { maxHp: 88, maxMana: 135, manaRegen: 7, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.01, attackDamage: 23, abilityDamage: 50 }, accent: "#2e548a", fill: "#e6edf7" },{ id: "paladin", name: "Paladin", role: "Melee", price: 1400, abilityDef: { id: "holyDefense", name: "Holy Defense", manaCost: 30, cooldown: 16, duration: 3 }, desc: "Holy Defense: invulnerable 3s", stats: { maxHp: 160, maxMana: 95, manaRegen: 5, moveSpeed: 225, damageReduction: 0.16, lifesteal: 0.01, attackDamage: 28, abilityDamage: 40 }, accent: "#a87b12", fill: "#fbf0d1" },{ id: "monk", name: "Monk", role: "Melee", price: 1700, abilityDef: { id: "disciplinedStrike", name: "Disciplined Strike", manaCost: 30, cooldown: 18, duration: 6 }, desc: "6x attack speed 6s", stats: { maxHp: 115, maxMana: 100, manaRegen: 5, moveSpeed: 265, damageReduction: 0.08, lifesteal: 0.01, attackDamage: 20, abilityDamage: 36 }, accent: "#b5561f", fill: "#f8e8dc" },{ id: "hexer", name: "Hexer", role: "Ranged", price: 2000, abilityDef: { id: "hexParalysis", name: "Hex Paralysis", manaCost: 40, cooldown: 22, duration: 0 }, desc: "Stuns visible foes 6s", stats: { maxHp: 90, maxMana: 130, manaRegen: 5, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.01, attackDamage: 24, abilityDamage: 45 }, accent: "#6b3f86", fill: "#eee5f4" },
-            { id: "cleric", name: "Cleric", role: "Ranged", price: 2300, abilityDef: { id: "holySmite", name: "Holy Smite", manaCost: 35, cooldown: 12, duration: 0 }, desc: "3 holy blasts", stats: { maxHp: 100, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.06, lifesteal: 0.01, attackDamage: 23, abilityDamage: 50 }, accent: "#b8860b", fill: "#fbf3d6" },
-            { id: "necromancer", name: "Necromancer", role: "Ranged", price: 2600, abilityDef: { id: "undeadSummon", name: "Resurrection", manaCost: 35, cooldown: 14, duration: 0 }, desc: "Raise the slain", stats: { maxHp: 95, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.04, lifesteal: 0.01, attackDamage: 23, abilityDamage: 46 }, accent: "#3f7d46", fill: "#e5f2e4" },
-            { id: "berserker", name: "Berserker", role: "Melee", price: 3000, abilityDef: { id: "warWrath", name: "War Wrath", manaCost: 30, cooldown: 20, duration: 6 }, desc: "Rage, can't die", stats: { maxHp: 145, maxMana: 90, manaRegen: 5.5, moveSpeed: 250, damageReduction: 0.1, lifesteal: 0.01, attackDamage: 32, abilityDamage: 36 }, accent: "#a52a22", fill: "#f8e3df" }
+            { id: "beastman", name: "Beastman", role: "Melee", price: 1350, abilityDef: { id: "woundHeal", name: "Wound Heal", manaCost: 25, cooldown: 15, duration: 0 }, desc: "Wound Heal: restore HP", stats: { maxHp: 140, maxMana: 95, manaRegen: 4.8, moveSpeed: 255, damageReduction: 0.1, lifesteal: 0.05, attackDamage: 29, abilityDamage: 40 }, accent: "#6e4b30", fill: "#f0e8df" },
+            { id: "assassin", name: "Assassin", role: "Melee", price: 2850, abilityDef: { id: "quickDash", name: "Quick Dash", manaCost: 15, cooldown: 4, duration: 0.15 }, desc: "Dash that causes Bleed", stats: { maxHp: 110, maxMana: 100, manaRegen: 6, moveSpeed: 290, damageReduction: 0.08, lifesteal: 0.035, attackDamage: 32, abilityDamage: 35 }, accent: "#3d314a", fill: "#ebe6f0" },
+            { id: "alchemist", name: "Alchemist", role: "Ranged", price: 650, abilityDef: { id: "potionRush", name: "Potion Rush", manaCost: 30, cooldown: 26, duration: 12 }, desc: "Speed + toxic trail", stats: { maxHp: 100, maxMana: 115, manaRegen: 5.8, moveSpeed: 255, damageReduction: 0.06, lifesteal: 0.015, attackDamage: 24, abilityDamage: 42 }, accent: "#387059", fill: "#e6f2ed" },
+            { id: "mage", name: "Mage", role: "Ranged", price: 450, abilityDef: { id: "elementalOrbit", name: "Elemental Orbit", manaCost: 35, cooldown: 18, duration: 8 }, desc: "Elemental Orbit: 4 orbs", stats: { maxHp: 88, maxMana: 135, manaRegen: 7, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.01, attackDamage: 23, abilityDamage: 50 }, accent: "#2e548a", fill: "#e6edf7" },{ id: "paladin", name: "Paladin", role: "Melee", price: 2500, abilityDef: { id: "holyDefense", name: "Holy Defense", manaCost: 30, cooldown: 16, duration: 3 }, desc: "Holy Defense: invulnerable 3s", stats: { maxHp: 160, maxMana: 95, manaRegen: 5, moveSpeed: 225, damageReduction: 0.16, lifesteal: 0.01, attackDamage: 28, abilityDamage: 40 }, accent: "#a87b12", fill: "#fbf0d1" },{ id: "monk", name: "Monk", role: "Melee", price: 1100, abilityDef: { id: "disciplinedStrike", name: "Disciplined Strike", manaCost: 30, cooldown: 18, duration: 6 }, desc: "6x attack speed 6s", stats: { maxHp: 115, maxMana: 100, manaRegen: 5, moveSpeed: 265, damageReduction: 0.08, lifesteal: 0.01, attackDamage: 20, abilityDamage: 36 }, accent: "#b5561f", fill: "#f8e8dc" },{ id: "hexer", name: "Hexer", role: "Ranged", price: 1600, abilityDef: { id: "hexParalysis", name: "Hex Paralysis", manaCost: 40, cooldown: 22, duration: 0 }, desc: "Stuns visible foes 6s", stats: { maxHp: 90, maxMana: 130, manaRegen: 5, moveSpeed: 245, damageReduction: 0.03, lifesteal: 0.01, attackDamage: 24, abilityDamage: 45 }, accent: "#6b3f86", fill: "#eee5f4" },
+            { id: "cleric", name: "Cleric", role: "Ranged", price: 850, abilityDef: { id: "holySmite", name: "Holy Smite", manaCost: 35, cooldown: 12, duration: 0 }, desc: "3 holy blasts", stats: { maxHp: 100, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.06, lifesteal: 0.01, attackDamage: 23, abilityDamage: 50 }, accent: "#b8860b", fill: "#fbf3d6" },
+            { id: "necromancer", name: "Necromancer", role: "Ranged", price: 1900, abilityDef: { id: "undeadSummon", name: "Resurrection", manaCost: 35, cooldown: 14, duration: 0 }, desc: "Raise the slain", stats: { maxHp: 95, maxMana: 125, manaRegen: 5.5, moveSpeed: 245, damageReduction: 0.04, lifesteal: 0.01, attackDamage: 23, abilityDamage: 46 }, accent: "#3f7d46", fill: "#e5f2e4" },
+            { id: "berserker", name: "Berserker", role: "Melee", price: 3600, abilityDef: { id: "warWrath", name: "War Wrath", manaCost: 30, cooldown: 20, duration: 6 }, desc: "Rage, can't die", stats: { maxHp: 145, maxMana: 90, manaRegen: 5.5, moveSpeed: 250, damageReduction: 0.1, lifesteal: 0.01, attackDamage: 32, abilityDamage: 36 }, accent: "#a52a22", fill: "#f8e3df" },
+            { id: "warden", name: "Warden", role: "Melee", price: 4200, abilityDef: { id: "shockHammer", name: "Titan Hammer", manaCost: 30, cooldown: 18, duration: 6 }, desc: "2x damage, stun waves", stats: { maxHp: 155, maxMana: 95, manaRegen: 5, moveSpeed: 230, damageReduction: 0.14, lifesteal: 0.02, attackDamage: 31, abilityDamage: 40 }, accent: "#6a3d8f", fill: "#eee3f6" },
+            { id: "dreaded", name: "Dreaded", role: "Melee", price: 3200, abilityDef: { id: "dreadAura", name: "Dread Aura", manaCost: 30, cooldown: 20, duration: 5 }, desc: "Foes flee in terror", stats: { maxHp: 150, maxMana: 95, manaRegen: 5, moveSpeed: 245, damageReduction: 0.14, lifesteal: 0.02, attackDamage: 31, abilityDamage: 36 }, accent: "#26262b", fill: "#e2e1e4" },
+            { id: "druid", name: "Druid", role: "Ranged", price: 2200, abilityDef: { id: "wildVines", name: "Wild Vines", manaCost: 45, cooldown: 26, duration: 4 }, desc: "Snaring vines", stats: { maxHp: 95, maxMana: 130, manaRegen: 6, moveSpeed: 250, damageReduction: 0.05, lifesteal: 0.01, attackDamage: 24, abilityDamage: 48 }, accent: "#4f8a3c", fill: "#e8f4df" }
         ];
+        CHARACTERS.sort((a, b) => a.price - b.price); // shop order: cheapest first
 
         function sketchKit(ctx, r, seed, fill) {
             const ink = "#1a1a1a", D = SketchDrawer; let n = 0;
@@ -2342,6 +2493,19 @@
                 body("#3a3a42", 0.66, "#e8e2cf"); E(-0.2, -0.68, 0.25, 0.24, "#e8e2cf"); E(-0.11, -0.7, 0.06, 0.06, "#1a1a1a");
                 L(-0.2, 0.75, 1.3, 0.72, 4, "#d8d0b8"); E(1.45, 0.72, 0.25, 0.23, "#e8e2cf"); eyes(1.53, 0.1, "#3f7d46");
                 head("#2b2b30", 0.5); E(0.3, 0, 0.25, 0.28, "#17171b", 1.2); eyes(0.4, 0.12, "#8cff7a");
+            } else if (id === "warden") {
+                const sk = "#6b432a"; cape("#5b2f80", 1.3); body("#7a48a0", 0.76, sk);
+                L(-0.3, 0.78, 1.25, 0.82, 4.5, "#5c3c24"); P([[1.05, 0.35], [1.65, 0.35], [1.65, 1.3], [1.05, 1.3]], "#8a96a3", 2.2);
+                head("#5b2f80", 0.52); E(0.3, 0, 0.27, 0.3, sk, 1.3); eyes(0.42, 0.12);
+            } else if (id === "dreaded") {
+                cape("#141418", 1.2); body("#2b2b31", 0.72, "#1c1c21"); both(q => P([[-0.15, q * 0.6], [0.1, q * 1.15], [0.35, q * 0.65]], "#1c1c21"));
+                L(0.45, 0.7, 0.65, 0.7, 4); P([[0.65, 0.55], [1.7, 0.66], [1.95, 0.72], [1.7, 0.84], [0.65, 0.9]], "#222228", 1.6); L(0.65, 0.4, 0.65, 1.05, 3.5);
+                head("#232329", 0.48); both(q => P([[0, q * 0.4], [-0.35, q * 0.8], [0.3, q * 0.42]], "#141418")); L(0.45, -0.22, 0.45, 0.22, 3, "#d93829");
+            } else if (id === "druid") {
+                P([[0.1, -0.62], [-1.2, -0.8], [-0.95, 0], [-1.2, 0.8], [0.1, 0.62]], "#3f7d46"); body("#5fa04a");
+                L(-0.2, 0.75, 1.3, 0.72, 3.6, "#7a4d28"); E(1.42, 0.72, 0.24, 0.24, "#b8f28a"); L(1.3, 0.72, 1.55, 0.72, 2.5, "#2d8a4e"); L(1.42, 0.6, 1.42, 0.84, 2.5, "#2d8a4e");
+                P([[0.3, -0.45], [-0.3, -0.55], [-0.85, -0.25], [-0.7, 0], [-0.85, 0.25], [-0.3, 0.55], [0.3, 0.45]], "#f0cf5a");
+                both(q => P([[0.05, q * 0.38], [-0.25, q * 0.85], [0.28, q * 0.4]], skin)); head("#f0cf5a", 0.45); E(0.3, 0, 0.26, 0.3, skin, 1.2); eyes(0.42, 0.12, "#2d6a35");
             } else {
                 body("#8a5a38", 0.8, "#d69a74"); both(s => E(0.1, s * 0.73, 0.33, 0.27, "#c98b66"));
                 both(s => { L(0.3, s * 0.78, 1.3, s * 0.92, 3.5, "#4a3320"); P([[1, s * 0.92], [1.5, s * 0.55], [1.65, s * 1], [1.5, s * 1.35]], "#aab4bd"); });
@@ -2376,9 +2540,9 @@
             get speed() { return this.stats.moveSpeed * this.speedMultiplier; }
             hasSkill(id) { return this.skills.has(id); }
 
-            reset(x = 0, y = 0, charDef = null, metaUpgrades = null) {
+            reset(x = 0, y = 0, charDef = null) {
                 if (charDef) { this.characterDef = charDef; this.ability = new Ability(charDef.abilityDef); }
-                this.x = x; this.y = y; this.stats.reset(this.characterDef.stats, metaUpgrades);
+                this.x = x; this.y = y; this.stats.reset(this.characterDef.stats);
                 this.ability.reset(); this.skills.clear(); this.stacks = {}; this.secondWindUsed = false;
                 this.companionShield = 0;
                 this.speedMultiplier = 1.0; this.attackSpeedMultiplier = 1.0;
@@ -2715,7 +2879,7 @@
                 this.maxHp = Math.round(def.hp * (1 + (diffMult - 1) * 0.75)); this.hp = this.maxHp;
                 this.contactDamage = Math.round(def.damage * (1 + (diffMult - 1) * 0.35));
                 this.xpValue = Math.round(def.xp * (1 + (diffMult - 1) * 0.25)); this.attackCooldown = 0; this.fireCooldown = 0.8 + Math.random() * 0.9;
-                this.stunTimer = 0; this.hexDot = 0; this.hitFlash = 0; this.wobblePhase = Math.random() * Math.PI * 2; this.seed = Math.random() * 1000;
+                this.stunTimer = 0; this.held = 0; this.fearTimer = 0; this.vine = null; this.vuln = 1; this.hexDot = 0; this.hitFlash = 0; this.wobblePhase = Math.random() * Math.PI * 2; this.seed = Math.random() * 1000;
                 this.poisonTimer = 0; this.slowTimer = 0; this.bleed = 0;
                 this.speed *= 0.85 + Math.random() * 0.3; this.mt = Math.random() * 20; this.side = Math.random() < 0.5 ? -1 : 1;
                 this.lift = 0; this.face = 0; this.echoAt = -9;
@@ -2723,6 +2887,7 @@
             takeDamage(amount) {
                 if (this.stunTimer > 0) amount *= this.vuln;
                 amount = synergyHit(this, amount);
+                if (this.fearTimer > 0 && Enemy.g && Enemy.g.player.stacks.menace) amount *= 1.25;
                 if (Enemy.exec && (this.stunTimer > 0 || this.hp < this.maxHp * 0.3)) amount *= 1 + Enemy.exec;
                 this.hp -= amount; this.hitFlash = 0.11;
                 if (this.hp <= 0) { this.active = false; return true; }
@@ -2737,6 +2902,7 @@
                     this.poisonTimer = Math.max(0, this.poisonTimer - dt / Enemy.dur);
                     if (this.takeDamage((this.poisonDps || 12) * dt)) { if (onKill) onKill(this); return; }
                 }
+                if (this.held > 0) { this.held -= dt; this.lift = 0; return; } // in the Floating Hand's grip
                 if (this.stunTimer > 0) {
                     this.lift = 0;
                     this.stunTimer -= dt / Enemy.dur;
@@ -2744,6 +2910,11 @@
                     if (this.stunTimer <= 0 && sh && this.takeDamage(Enemy.g.player.stats.abilityDamage * 0.6 * sh)) { if (onKill) onKill(this); return; }
                     if (this.stunTimer <= 0 && this.hexDot > 0) { this.poisonTimer = 3; this.poisonDps = this.hexDot; }
                     return;
+                }
+                if (this.fearTimer > 0) {
+                    this.fearTimer -= dt; this.lift = 0; this.wobblePhase += dt * 9;
+                    const a = Math.atan2(this.y - player.y, this.x - player.x), v = this.speed * 1.2 * dt;
+                    this.face = a; this.x += Math.cos(a) * v; this.y += Math.sin(a) * v; return;
                 }
                 const effSpeed = this.speed * (this.slowTimer > 0 ? 0.55 : 1.0);
                 this.wobblePhase += dt * (effSpeed * 0.075);
@@ -2844,7 +3015,7 @@
                     player: new Player(), companion: new Companion(), camera: new Camera(),
                     projectilePool: new ProjectilePool(120), enemyPool: new EnemyPool(30), xpPool: new XpOrbPool(40),
                     dmgNumbers: new DamageNumberPool(30), particles: new ParticlePool(160),
-                    boss: { stun: 0, on: false, list: [], reset: none, update: none, draw: none, bar: none }, // no bosses
+                    boss: { stun: 0, on: false, list: [], hz: [], reset: none, update: none, draw: none, bar: none }, // no bosses
                     joystick: { vector: { x: 0, y: 0 }, render: none, reset: none }, muteBtn: { render: none }, backBtn: { render: none },
                     renderHud: none, renderAbilityButton: none, checkAchievements: none, handleGameOver: none,
                     pickEnemyType: () => { const seen = this.discovered(); return seen[Math.floor(Math.random() * seen.length)]; },
@@ -2907,7 +3078,7 @@
             update(dt, width, height) {
                 const data = this.game.saveManager.data, seen = this.discovered();
                 if (!seen.length) { this.demo = null; return; } // new player: empty menu, no hero or companion
-                const key = `${this.game.selectedCharIndex}|${data.equippedCompanion}|${JSON.stringify(data.upgrades)}|${seen.map(e => e.id)}`;
+                const key = `${this.game.selectedCharIndex}|${data.equippedCompanion}|${seen.map(e => e.id)}`;
                 if (!this.demo || key !== this.key) { this.key = key; this.slowed(() => this.build()); }
                 const d = this.demo, st = d.player.stats, step = dt * this.SLOWMO;
                 this.clock += step * 1000;
@@ -2986,9 +3157,9 @@
                 this.runAbilityUpgradesSet = new Set();
 
                 this.shopTab = "characters"; this.shopFeedbackText = ""; this.shopFeedbackTimer = 0;
-                this.shopCardRects = []; this.shopUpgradeRects = []; this.shopCompRects = [];
+                this.shopCardRects = []; this.shopCompRects = [];
                 this.shopScrollY = 0; this.shopScrollDragging = false; this.shopLastDragY = 0;
-                this.shopDragStartY = 0; this.shopDragMoved = false; this.shopPendingUpgradeIndex = -1;
+                this.shopDragStartY = 0; this.shopDragMoved = false; 
                 this.achFilter = "all";
                 this.achScrollY = 0;
                 this.achMaxScroll = 0;
@@ -3030,7 +3201,6 @@
 
                 this.shopTabCharsBtn = new SketchButton("CHARACTERS", () => { this.audio.playUi("tab"); this.shopTab = "characters"; this.shopScrollY = 0; }, { seed: 701 });
                 this.shopTabCompBtn = new SketchButton("COMPANIONS", () => { this.audio.playUi("tab"); this.shopTab = "companions"; this.shopScrollY = 0; }, { seed: 706 });
-                this.shopTabUpgBtn = new SketchButton("UPGRADES", () => { this.audio.playUi("tab"); this.shopTab = "upgrades"; this.shopScrollY = 0; }, { seed: 702 });
                 this.shopTabStatsBtn = new SketchButton("BEST RUN", () => { this.audio.playUi("tab"); this.shopTab = "stats"; this.shopScrollY = 0; }, { seed: 703 });
                 this.shopTabBestBtn = new SketchButton("BESTIARY", () => { this.audio.playUi("tab"); this.shopTab = "bestiary"; this.shopScrollY = 0; }, { seed: 705 });
                 this.shopBackBtn = new SketchButton("BACK", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 704 });
@@ -3070,10 +3240,10 @@
                     if (progress >= a.goal) {
                         d.unlockedAchievementIds.push(a.id);
                         const tierInfo = ACHIEVEMENT_TIERS[a.tier];
-                        d.gold += tierInfo.reward;
-                        s.totalGoldEarned += tierInfo.reward;
+                        const gem = a.tier === "legendary";
+                        if (gem) d.diamonds += 20; else { d.gold += tierInfo.reward; s.totalGoldEarned += tierInfo.reward; }
                         this.audio.playUi("achievement");
-                        this.toastQueue.push({ name: a.name, tier: tierInfo.label, color: tierInfo.color, bg: tierInfo.bg, border: tierInfo.border, reward: tierInfo.reward });
+                        this.toastQueue.push({ name: a.name, tier: gem ? "LEGENDARY: +20 DIAMONDS" : tierInfo.label, color: tierInfo.color, bg: tierInfo.bg, border: tierInfo.border, reward: gem ? 0 : tierInfo.reward });
                         changed = true;
                     }
                 }
@@ -3121,7 +3291,11 @@
                     s.abilityKills.potionRush = (s.abilityKills.potionRush || 0) + 1;
                 }
 
-                const goldGainMult = 1 + this.saveManager.getUpgradeLevel("goldGain") * 0.10;
+                const hv = this.player.stacks.harvest, hs = this.player.stats;
+
+                if (hv) hs.hp = Math.min(hs.maxHp, hs.hp + hs.maxHp * 0.005 * hv * hs.healPower);
+
+                const goldGainMult = 1;
                 const earned = Math.max(1, Math.round((0.5 + enemy.def.tier * 0.35) * goldGainMult));
                 this.runGold += earned;
                 s.totalGoldEarned += earned;
@@ -3137,7 +3311,7 @@
             handleGameOver() {
                 if (this.stateMachine.current === GameStates.GAME_OVER) return;
                 this.audio.playCombat("playerDeath");
-                const goldGainMult = 1 + this.saveManager.getUpgradeLevel("goldGain") * 0.10;
+                const goldGainMult = 1;
                 const bonus = Math.round((this.player.stats.level * 4 + Math.floor(this.runTime * 0.3)) * goldGainMult);
                 const totalGold = this.runGold + bonus;
                 this.saveManager.data.stats.totalGoldEarned += bonus;
@@ -3149,7 +3323,7 @@
 
             startNewRun() {
                 const charDef = CHARACTERS[this.selectedCharIndex] || CHARACTERS[0];
-                this.player.reset(0, 0, charDef, this.saveManager.data.upgrades);
+                this.player.reset(0, 0, charDef);
                 this.companion.reset(this.saveManager.data.equippedCompanion, this.player.x, this.player.y);
                 this.camera.snapTo(this.player.x, this.player.y);
                 this.projectilePool.clear(); this.enemyPool.clear(); this.xpPool.clear();
@@ -3190,6 +3364,8 @@
                     ["Vital Siphon", "VS", "+0.7% lifesteal, +9% heal power.", () => { p.lifesteal = Math.max(p.lifesteal, Math.min(0.12, p.lifesteal + 0.007)); hp(); }],
                     ["Swift Caster", "SC", "+7% atk speed, +3% move.", () => { as(); p.moveSpeed = Math.round(Math.max(p.moveSpeed, Math.min(360, p.moveSpeed * 1.03))); }]
                   ]) pool.push({ color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply }); }
+                for (const [name, abbr, desc, gain] of HERO_STATS[(this.player.ability || {}).id] || [])
+                    pool.push({ color: "#2e548a", fill: "#e6edf7", name, abbr, desc, apply: () => addStats(this.player.stats, gain) });
                 pool.forEach(c => c.typeLabel = "STAT · UNLIMITED");
                 const taken = this.player.stacks;
                 for (const [id, name, abbr, desc, fn] of [
@@ -3203,7 +3379,7 @@
 
             generateLevelUpCards() {
                 const cardA = this.makeStatUpgradeCard();
-                const unownedSkills = SKILL_POOL.filter(s => (s.inf || !this.player.hasSkill(s.id)) && (s.id !== "pact" || this.player.ability.id === "undeadSummon"));
+                const unownedSkills = SKILL_POOL.filter(s => (s.inf || !this.player.hasSkill(s.id)) && (s.id !== "pact" || this.player.ability.id === "undeadSummon") && (!s.hero || s.hero === this.player.ability.id));
                 const cardB = unownedSkills.length > 0
                     ? (() => {
                         const sk = unownedSkills[Math.floor(Math.random() * unownedSkills.length)];
@@ -3213,6 +3389,9 @@
                                 this.player.skills.add(sk.id);
                                 const p = this.player.stats; this.player.stacks[sk.id] = (this.player.stacks[sk.id] || 0) + 1;
                                 if (sk.id === "glass") { p.attackDamage *= 1.25; p.abilityDamage *= 1.25; p.maxHp = Math.round(p.maxHp * 0.85); p.hp = Math.min(p.hp, p.maxHp); }
+                                if (sk.id === "bulwark") p.damageReduction = Math.max(p.damageReduction, Math.min(0.7, p.damageReduction + 0.08));
+                                if (sk.id === "blacksteel") p.attackDamage *= 1.12;
+                                if (sk.id === "bark") { p.damageReduction = Math.max(p.damageReduction, Math.min(0.7, p.damageReduction + 0.04)); p.maxHp += 12; p.hp += 12; }
                                 if (sk.id === "zealot") p.attackSpeed = Math.min(2.5, p.attackSpeed + 0.2);
                                 if (sk.id === "eagle") p.fov = Math.min(1.5, p.fov + 0.10);
                                 if (sk.id === "blessed") { p.healPower = Math.min(2.5, p.healPower + 0.15); p.maxHp += 10; p.hp += 10; }
@@ -3262,14 +3441,10 @@
             handleQuitRequest() { this.quitFailed = false; this.quitOverlayVisible = true; }
             attemptHardClose() {
                 this.saveManager.save();
-                const c = window.Capacitor, exits = [
-                    () => window.Android.exitApp(),
-                    () => window.AndroidBridge.exitApp(),
-                    () => c.Plugins.App.exitApp(),
-                    () => window.navigator.app.exitApp(),
-                    () => window.close()
-                ];
-                for (const exit of exits) { try { exit(); } catch (_) {} }
+                try {
+                    if (typeof window.AndroidBridge?.exitApp === "function") window.AndroidBridge.exitApp();
+                    else window.close();
+                } catch (_) {}
                 this.quitOverlayVisible = false;
                 setTimeout(() => { this.quitFailed = true; setTimeout(() => { this.quitFailed = false; }, 3500); }, 500);
             }
@@ -3318,19 +3493,18 @@
                 const botArea = Math.max(68, h * 0.175);
                 const cardH = Math.max(64, Math.min(130, (h - topArea - botArea - cardGap * 2) / 3));
                 const gx = (w - gridW) * 0.5;
-                const cols = w > h ? 4 : 3, rows = Math.ceil(CHARACTERS.length / cols), hw = (gridW - cardGap * (cols - 1)) / cols, hh = Math.min(130, (h - topArea - botArea - cardGap * (rows - 1)) / rows);
+                const cols = w > h ? 5 : 3, rows = Math.ceil(CHARACTERS.length / cols), hw = (gridW - cardGap * (cols - 1)) / cols, hh = Math.min(130, (h - topArea - botArea - cardGap * (rows - 1)) / rows);
                 this.charCardRects = CHARACTERS.map((_, i) => ({ x: gx + (i % cols) * (hw + cardGap), y: topArea + Math.floor(i / cols) * (hh + cardGap), w: hw, h: hh }));
 
                 const tabGap = 8;
-                const tabCount = 5;
+                const tabCount = 4;
                 const tabW = Math.max(70, Math.min(132, (gridW - tabGap * (tabCount - 1)) / tabCount)), tabH = 36;
                 const tabY = Math.max(52, this.safeInsets.top + 46);
                 const tabStartX = (w - (tabW * tabCount + tabGap * (tabCount - 1))) * 0.5;
                 this.shopTabCharsBtn.setBounds(tabStartX, tabY, tabW, tabH);
                 this.shopTabCompBtn.setBounds(tabStartX + (tabW + tabGap), tabY, tabW, tabH);
-                this.shopTabUpgBtn.setBounds(tabStartX + (tabW + tabGap) * 2, tabY, tabW, tabH);
-                this.shopTabStatsBtn.setBounds(tabStartX + (tabW + tabGap) * 3, tabY, tabW, tabH);
-                this.shopTabBestBtn.setBounds(tabStartX + (tabW + tabGap) * 4, tabY, tabW, tabH);
+                this.shopTabStatsBtn.setBounds(tabStartX + (tabW + tabGap) * 2, tabY, tabW, tabH);
+                this.shopTabBestBtn.setBounds(tabStartX + (tabW + tabGap) * 3, tabY, tabW, tabH);
 
                 const fGap = 8;
                 const fW = Math.max(76, Math.min(126, (gridW - fGap * 4) / 5));
@@ -3350,12 +3524,10 @@
 
                 const scGap = Math.max(8, Math.min(12, cardGap));
                 const scH = Math.max(94, Math.min(150, (availShopH - scGap) / 2));
-                const chH = Math.min(112, (shopBottom - shopTop - scGap * (rows - 1)) / rows);
-                this.shopCardRects = CHARACTERS.map((_, i) => ({ x: gx + (i % cols) * (hw + cardGap), y: shopTop + Math.floor(i / cols) * (chH + scGap), w: hw, h: chH }));
-                this.shopCompRects = COMPANIONS.map((_, i) => ({ x: gx + (i % 3) * (cardW + cardGap), y: shopTop + Math.floor(i / 3) * (scH + scGap), w: cardW, h: scH }));
+                const chH = 112, chCols = w > h ? 4 : 2, chW = (gridW - cardGap * (chCols - 1)) / chCols;
+                this.shopCardRects = CHARACTERS.map((_, i) => ({ x: gx + (i % chCols) * (chW + cardGap), y: shopTop + Math.floor(i / chCols) * (chH + scGap), w: chW, h: chH }));
+                this.shopCompRects = COMPANIONS.map((_, i) => ({ x: gx + (i % 3) * (cardW + cardGap), y: shopTop + 52 + Math.floor(i / 3) * (132 + scGap), w: cardW, h: 132 }));
 
-                const uGap = 10, uW = (gridW - uGap) / 2, uH = Math.max(44, Math.min(54, (availShopH - uGap * 2) / 3));
-                this.shopUpgradeRects = PERM_UPGRADES.map((_, i) => ({ x: gx + (i % 2) * (uW + uGap), y: shopTop + Math.floor(i / 2) * (uH + uGap), w: uW, h: uH }));
 
                 const luW = Math.min(w - padX * 2, 780), luGap = Math.max(12, Math.min(20, w * 0.02));
                 const luCardW = (luW - luGap * 2) / 3, luCardH = Math.max(170, Math.min(265, h * 0.55));
@@ -3390,12 +3562,12 @@
                 if (s === GameStates.MENU) return this.quitOverlayVisible ? [this.quitConfirmBtn, this.quitCancelBtn] : [...this.menuButtons, this.muteBtn];
                 if (s === GameStates.CHAR_SELECT) return [this.selectBackBtn, this.selectConfirmBtn];
                 if (s === GameStates.SHOP) {
-                    const base = [this.shopBackBtn, this.shopTabCharsBtn, this.shopTabCompBtn, this.shopTabUpgBtn, this.shopTabStatsBtn, this.shopTabBestBtn];
+                    const base = [this.shopBackBtn, this.shopTabCharsBtn, this.shopTabCompBtn, this.shopTabStatsBtn, this.shopTabBestBtn];
                     return this.shopTab === "achievements" ? [this.shopBackBtn, ...this.achFilterBtns] : base;
                 }
                 if (s === GameStates.GAME_OVER) return [this.goPlayAgainBtn, this.goMenuBtn];
                 if (s === GameStates.LEVEL_UP) return [];
-                return this.paused ? [this.resumeBtn, this.quitRunBtn] : [this.backBtn, this.muteBtn];
+                return this.paused ? [this.resumeBtn, this.quitRunBtn] : [this.backBtn];
             }
 
             drawBestiary(ctx, boil) {
@@ -3443,8 +3615,9 @@
 
             getShopUpgradesMaxScroll() {
                 if (this.shopTab === "bestiary") return this.bestMax || 0;
-                if (this.shopUpgradeRects.length === 0) return 0;
-                const last = this.shopUpgradeRects[this.shopUpgradeRects.length - 1];
+                const rects = this.shopTab === "characters" ? this.shopCardRects : this.shopTab === "companions" ? this.shopCompRects : [];
+                if (rects.length === 0) return 0;
+                const last = rects[rects.length - 1];
                 const contentBottom = last.y + last.h + 12;
                 return Math.max(0, contentBottom - this.shopContentBottom);
             }
@@ -3464,7 +3637,7 @@
                 this.canvas.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
                 this.canvas.addEventListener("wheel", (e) => {
                     if (this.stateMachine.current === GameStates.SHOP) {
-                        if ((this.shopTab === "upgrades" || this.shopTab === "bestiary")) {
+                        if ((this.shopTab === "characters" || this.shopTab === "bestiary" || this.shopTab === "companions")) {
                             const maxScroll = this.getShopUpgradesMaxScroll();
                             this.shopScrollY = Math.max(0, Math.min(maxScroll, this.shopScrollY + e.deltaY * 0.5));
                         } else if (this.shopTab === "achievements") {
@@ -3498,55 +3671,19 @@
                     if (this.stateMachine.current === GameStates.SHOP) {
                         if (pt.y < this.shopContentTop || pt.y > this.shopContentBottom) return;
                         if (this.shopTab === "characters") {
-                            for (let i = 0; i < this.shopCardRects.length; i++) {
-                                const r = this.shopCardRects[i], c = CHARACTERS[i];
-                                if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
-                                    if (!this.saveManager.isUnlocked(c.id)) {
-                                        if (this.saveManager.buyCharacter(c)) { this.audio.playUi("buy"); this.showShopFeedback(`Unlocked ${c.name}!`); this.checkAchievements(); }
-                                        else { this.audio.playUi("error"); this.showShopFeedback("Not enough Gold!"); }
-                                    }
-                                    return;
-                                }
-                            }
+                            this.shopScrollDragging = true; this.shopDragMoved = false;
+                            this.shopLastDragY = this.shopDragStartY = pt.y;
+                            this.shopPendingHero = this.shopCardRects.findIndex(r => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y - this.shopScrollY && pt.y <= r.y - this.shopScrollY + r.h);
                         } else if (this.shopTab === "companions") {
-                            for (let i = 0; i < this.shopCompRects.length; i++) {
-                                const r = this.shopCompRects[i], c = COMPANIONS[i];
-                                if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h) {
-                                    if (this.saveManager.isCompanionUnlocked(c.id) && pt.y >= r.y + r.h - 30 && pt.x > r.x + r.w / 2) {
-                                        if (this.saveManager.getCompanionLevel(c.id) >= 10) this.showShopFeedback(`${c.name} is at Lv 10!`);
-                                        else if (this.saveManager.upgradeCompanion(c.id)) { this.audio.playUi("buy"); this.showShopFeedback(`${c.name} is now Lv ${this.saveManager.getCompanionLevel(c.id)}!`); }
-                                        else { this.audio.playUi("error"); this.showShopFeedback("Not enough Gold!"); }
-                                    } else if (!this.saveManager.isCompanionUnlocked(c.id)) {
-                                        if (this.saveManager.buyCompanion(c)) {
-                                            this.audio.playUi("buy");
-                                            this.showShopFeedback(`Unlocked & Equipped ${c.name}!`);
-                                        } else {
-                                            this.audio.playUi("error");
-                                            this.showShopFeedback("Not enough Gold!");
-                                        }
-                                    } else {
-                                        this.saveManager.toggleEquipCompanion(c.id);
-                                        this.audio.playUi("select");
-                                        const isEq = this.saveManager.data.equippedCompanion === c.id;
-                                        this.showShopFeedback(isEq ? `Equipped ${c.name}!` : `Unequipped ${c.name}.`);
-                                    }
-                                    return;
-                                }
-                            }
-                        } else if ((this.shopTab === "upgrades" || this.shopTab === "bestiary")) {
+                            this.shopScrollDragging = true; this.shopDragMoved = false;
+                            this.shopLastDragY = this.shopDragStartY = pt.y; this.shopDownX = pt.x;
+                        } else if ((this.shopTab === "bestiary")) {
                             this.shopScrollDragging = true;
                             this.shopLastDragY = pt.y;
                             this.shopDragStartY = pt.y;
                             this.shopDragMoved = false;
-                            this.shopPendingUpgradeIndex = -1;
-                            for (let i = 0; i < this.shopUpgradeRects.length; i++) {
-                                const r = this.shopUpgradeRects[i], ry = r.y - this.shopScrollY;
-                                if (pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= ry && pt.y <= ry + r.h) {
-                                    this.shopPendingUpgradeIndex = i;
-                                    break;
-                                }
-                            }
-                        } else if (this.shopTab === "achievements") {
+                            
+                            } else if (this.shopTab === "achievements") {
                             this.shopScrollDragging = true; this.shopLastDragY = pt.y;
                         }
                         return;
@@ -3575,7 +3712,7 @@
                     const pt = this.getCanvasPoint(e);
                     if (this.shopScrollDragging && this.stateMachine.current === GameStates.SHOP) {
                         const dy = pt.y - this.shopLastDragY; this.shopLastDragY = pt.y;
-                        if ((this.shopTab === "upgrades" || this.shopTab === "bestiary")) {
+                        if ((this.shopTab === "characters" || this.shopTab === "bestiary" || this.shopTab === "companions")) {
                             if (Math.abs(pt.y - this.shopDragStartY) > 6) this.shopDragMoved = true;
                             const maxScroll = this.getShopUpgradesMaxScroll();
                             this.shopScrollY = Math.max(0, Math.min(maxScroll, this.shopScrollY - dy));
@@ -3597,15 +3734,16 @@
 
                 const endPointer = (e) => {
                     const pt = this.getCanvasPoint(e);
-                    if (this.stateMachine.current === GameStates.SHOP && this.shopTab === "upgrades" && this.shopScrollDragging) {
-                        if (!this.shopDragMoved && this.shopPendingUpgradeIndex >= 0) {
-                            const u = PERM_UPGRADES[this.shopPendingUpgradeIndex];
-                            if (u) {
-                                if (this.saveManager.buyUpgrade(u)) { this.audio.playUi("buy"); this.showShopFeedback(`Upgraded ${u.name}!`); this.checkAchievements(); }
-                                else { this.audio.playUi("error"); this.showShopFeedback("Not enough Gold!"); }
-                            }
+                    if (this.stateMachine.current === GameStates.SHOP && this.shopTab === "characters" && this.shopScrollDragging) {
+                        const c = !this.shopDragMoved && CHARACTERS[this.shopPendingHero];
+                        if (c && !this.saveManager.isUnlocked(c.id)) {
+                            if (this.saveManager.buyCharacter(c)) { this.audio.playUi("buy"); this.showShopFeedback(`Unlocked ${c.name}!`); this.checkAchievements(); }
+                            else { this.audio.playUi("error"); this.showShopFeedback("Not enough Gold!"); }
                         }
-                        this.shopPendingUpgradeIndex = -1;
+                        this.shopPendingHero = -1; this.shopDragMoved = false;
+                    }
+                    if (this.stateMachine.current === GameStates.SHOP && this.shopTab === "companions" && this.shopScrollDragging) {
+                        if (!this.shopDragMoved) this.tapCompanion(this.shopDownX, this.shopDragStartY);
                         this.shopDragMoved = false;
                     }
                     this.shopScrollDragging = false;
@@ -3618,7 +3756,7 @@
                 this.canvas.addEventListener("pointerup", endPointer);
                 this.canvas.addEventListener("pointercancel", (e) => {
                     this.shopScrollDragging = false;
-                    this.shopPendingUpgradeIndex = -1;
+                    
                     this.shopDragMoved = false;
                     for (const btn of this.getActiveButtons()) { btn.pressed = false; btn.hovered = false; }
                     this.joystick.handlePointerUp(e);
@@ -3707,7 +3845,7 @@
                         const maxLife = isMelee ? 0.36 : 1.1;
 
                         const cid = this.player.characterDef.id;
-                        const style = cid === "paladin" ? "swordSlash" : cid === "monk" ? "clawSlash" : cid === "hexer" || cid === "cleric" || cid === "necromancer" ? "arcane" : cid === "berserker" ? "swordSlash" : cid === "warrior" ? "swordSlash" : (cid === "assassin" ? "daggerSlash" : (cid === "beastman" ? "clawSlash" : (cid === "archer" ? "arrow" : (cid === "mage" ? "arcaneBolt" : "vial"))));
+                        const style = heroShot(cid);
 
                         if (cid === "archer") this.audio.playCombat("arrow");
                         else if (["mage","hexer","cleric","necromancer"].includes(cid)) this.audio.playCombat("mage");
@@ -3723,6 +3861,7 @@
                         const ab = this.player.ability, flurry = ab.id === "disciplinedStrike" && ab.activeTimer > 0;
                         if (ab.id === "warWrath" && ab.activeTimer > 0) dmg *= 1.35 + ab.getStacks("ww_pow") * 0.15;
                         if (flurry) dmg *= 1 + ab.getStacks("ds_dmg") * 0.2;
+                        if (ab.id === "shockHammer" && ab.activeTimer > 0) { dmg *= 2; ab.quake(this, this.player.x + Math.cos(baseAngle) * 60, this.player.y + Math.sin(baseAngle) * 60); }
 
                         for (let s = 0; s < shotCount; s++) {
                             const a = baseAngle + (s - (shotCount - 1) / 2) * (shotCount === 2 ? 0.2 : 0.15);
@@ -3758,7 +3897,7 @@
                         e.x += nx * overlap * f; e.y += ny * overlap * f;
                         this.player.x -= nx * overlap * (1 - f); this.player.y -= ny * overlap * (1 - f);
                         if (e.attackCooldown <= 0) {
-                            if (!(e.stunTimer > 0)) this.player.takeDamage(e.contactDamage, e, this);
+                            if (!(e.stunTimer > 0) && !(e.fearTimer > 0) && !(e.held > 0)) this.player.takeDamage(e.contactDamage, e, this);
                             if (e.def.lifesteal) e.hp = Math.min(e.maxHp, e.hp + e.contactDamage * e.def.lifesteal);
                             e.attackCooldown = e.attackInterval;
                         }
@@ -3788,7 +3927,7 @@
                         const dx = p.x - this.player.x, dy = p.y - this.player.y, hitD = p.radius + this.player.radius;
                         if (dx * dx + dy * dy <= hitD * hitD) {
                             p.active = false;
-                            this.player.takeDamage(p.damage, null, this);
+                            this.reflectTo = p.owner; this.player.takeDamage(p.damage, null, this); this.reflectTo = null;
                             if (p.appliesSlow) this.player.applySlow(0.8);
                         }
                     } else {
@@ -4006,7 +4145,7 @@
                     "• Auto-Attack: Fires at nearest foe",
                     "• Right Circle: Cast hero ability",
                     "• Level Up: Pick 1 of 3 sketch cards",
-                    "• Shop: Heroes, Companions & Upgrades"
+                    "• Shop: Heroes & Companions"
                 ];
                 lines.forEach((ln, i) => {
                     SketchDrawer.text(ctx, ln, cx + 28, cy + 68 + i * 26, 13, "#4a433c", "left", "middle", false);
@@ -4058,11 +4197,11 @@
                     SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, { seed: 200 + i * 17 + boilSeed, wobble: isSel ? 1.4 : 1.0, strokeWidth: isSel ? 2.8 : 1.8, color: isSel ? c.accent : "#23201c", fill: unlocked ? (isSel ? c.fill : "#fffdf8") : "#e8e2d5" });
                     const pSize = Math.max(12, Math.min(18, r.h * 0.17));
                     drawCharacterSprite(ctx, c, r.x + r.w * 0.22, r.y + r.h * 0.34, pSize, 0, Math.sin(this.elapsed * 3 + i) * 1.4, 0, 300 + i * 11, unlocked ? null : "#d1cabd");
-                    SketchDrawer.text(ctx, c.name.toUpperCase(), r.x + r.w * 0.42, r.y + r.h * 0.22, Math.max(11, Math.min(15, r.w * 0.08)), unlocked ? "#23201c" : "#6e675e", "left");
+                    SketchDrawer.text(ctx, c.name.toUpperCase(), r.x + r.w * 0.42, r.y + r.h * 0.22, Math.min(15, r.w * 0.08, r.w * 0.55 / (c.name.length * 0.7)), unlocked ? "#23201c" : "#6e675e", "left");
                     SketchDrawer.text(ctx, c.role, r.x + r.w * 0.42, r.y + r.h * 0.38, Math.max(9.5, Math.min(11.5, r.w * 0.062)), unlocked ? c.accent : "#7d756b", "left", "middle", false);
                     if (unlocked) {
-                        const lvHp = c.stats.maxHp + this.saveManager.getUpgradeLevel("maxHp") * 15;
-                        const lvAd = c.stats.attackDamage + this.saveManager.getUpgradeLevel("attackDamage") * 4;
+                        const lvHp = c.stats.maxHp;
+                        const lvAd = c.stats.attackDamage;
                         SketchDrawer.text(ctx, `HP ${lvHp} | AD ${lvAd}`, r.x + r.w * 0.5, r.y + r.h * 0.62, Math.max(9.5, Math.min(11.5, r.w * 0.06)), "#3b3630");
                         SketchDrawer.text(ctx, c.abilityDef.name, r.x + r.w * 0.5, r.y + r.h * 0.8, Math.max(9, Math.min(11, r.w * 0.056)), c.accent, "center", "middle", true);
                     } else {
@@ -4086,11 +4225,9 @@
                 if (!achScreen) {
                 this.shopTabCharsBtn.fillColor = this.shopTab === "characters" ? "#e8d7b7" : "#fffdf8";
                 this.shopTabCompBtn.fillColor = this.shopTab === "companions" ? "#d5efe4" : "#fffdf8";
-                this.shopTabUpgBtn.fillColor = this.shopTab === "upgrades" ? "#e8d7b7" : "#fffdf8";
                 this.shopTabStatsBtn.fillColor = this.shopTab === "stats" ? "#e8d7b7" : "#fffdf8";
                 this.shopTabCharsBtn.render(ctx, boilSeed);
                 this.shopTabCompBtn.render(ctx, boilSeed);
-                this.shopTabUpgBtn.render(ctx, boilSeed);
                 this.shopTabStatsBtn.render(ctx, boilSeed);
                 this.shopTabBestBtn.fillColor = this.shopTab === "bestiary" ? "#e8d7b7" : "#fffdf8";
                 this.shopTabBestBtn.render(ctx, boilSeed);
@@ -4098,11 +4235,13 @@
                 }
 
                 if (this.shopTab === "characters") {
+                    this.shopScrollY = Math.max(0, Math.min(this.getShopUpgradesMaxScroll(), this.shopScrollY));
+                    ctx.save(); ctx.beginPath(); ctx.rect(0, this.shopContentTop, w, this.shopContentBottom - this.shopContentTop); ctx.clip();
                     for (let i = 0; i < CHARACTERS.length; i++) {
-                        const c = CHARACTERS[i], r = this.shopCardRects[i], unlocked = this.saveManager.isUnlocked(c.id), canAfford = this.saveManager.data.gold >= c.price;
+                        const c = CHARACTERS[i], b = this.shopCardRects[i], r = { x: b.x, y: b.y - this.shopScrollY, w: b.w, h: b.h }, unlocked = this.saveManager.isUnlocked(c.id), canAfford = this.saveManager.data.gold >= c.price;
                         SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, { seed: 600 + i * 17 + boilSeed, strokeWidth: 1.9, color: unlocked ? "#3d5e39" : "#23201c", fill: unlocked ? "#edf5eb" : "#fffdf8" });
                         drawCharacterSprite(ctx, c, r.x + r.w * 0.22, r.y + r.h * 0.36, Math.max(12, Math.min(18, r.h * 0.2)), 0, Math.sin(this.elapsed * 2.5 + i) * 1.2, 0, 620 + i * 7, unlocked ? null : "#ded7ca");
-                        SketchDrawer.text(ctx, c.name, r.x + r.w * 0.42, r.y + r.h * 0.26, Math.max(11, Math.min(14, r.w * 0.08)), "#23201c", "left");
+                        SketchDrawer.text(ctx, c.name, r.x + r.w * 0.42, r.y + r.h * 0.26, Math.min(14, r.w * 0.55 / (c.name.length * 0.62)), "#23201c", "left");
                         SketchDrawer.text(ctx, c.role, r.x + r.w * 0.42, r.y + r.h * 0.46, Math.max(9.5, Math.min(11.5, r.w * 0.06)), "#3d362f", "left", "middle", false);
                         if (unlocked) SketchDrawer.text(ctx, "OWNED", r.x + r.w * 0.5, r.y + r.h * 0.78, 12, "#2c6b42");
                         else {
@@ -4111,52 +4250,9 @@
                             SketchDrawer.text(ctx, `${c.price}`, r.x + r.w * 0.5 - 10, r.y + r.h * 0.755, 11.5, canAfford ? "#5e430b" : "#4f473e", "left");
                         }
                     }
-                } else if (this.shopTab === "companions") {
-                    for (let i = 0; i < COMPANIONS.length; i++) {
-                        const c = COMPANIONS[i], r = this.shopCompRects[i];
-                        const unlocked = this.saveManager.isCompanionUnlocked(c.id);
-                        const equipped = this.saveManager.data.equippedCompanion === c.id;
-                        const canAfford = this.saveManager.data.gold >= c.price;
-                        SketchDrawer.rect(ctx, r.x, r.y, r.w, r.h, { seed: 680 + i * 17 + boilSeed, strokeWidth: equipped ? 2.6 : 1.9, color: equipped ? c.accent : (unlocked ? "#3d5e39" : "#23201c"), fill: equipped ? c.fill : (unlocked ? "#edf5eb" : "#fffdf8") });
-                        drawCompanionSprite(ctx, c.id, r.x + r.w * 0.2, r.y + 20, 11, 0, Math.sin(this.elapsed * 3 + i) * 1.4, 700 + i * 11);
-                        SketchDrawer.text(ctx, c.name, r.x + r.w * 0.38, r.y + 13, Math.max(10.5, Math.min(13, r.w * 0.072)), "#23201c", "left");
-                        SketchDrawer.text(ctx, unlocked ? `${c.role}, Lv ${this.saveManager.getCompanionLevel(c.id)}` : c.role, r.x + r.w * 0.38, r.y + 27, Math.max(9, Math.min(11, r.w * 0.056)), c.accent, "left", "middle", false);
-                        SketchDrawer.fitText(ctx, c.desc, r.x + 9, r.y + 37, r.w - 18, r.h - 66);
-
-                        if (unlocked) {
-                            const bw = r.w / 2 - 9, by = r.y + r.h - 25, lv = this.saveManager.getCompanionLevel(c.id), cost = this.saveManager.getCompanionCost(c.id), can = lv < 10 && this.saveManager.data.gold >= cost;
-                            SketchDrawer.rect(ctx, r.x + 6, by, bw, 20, { seed: 710 + i, strokeWidth: 1.6, color: equipped ? c.accent : "#3d5e39", fill: equipped ? "#d5efe4" : "#edf5eb" });
-                            SketchDrawer.text(ctx, equipped ? "ON ✓" : "EQUIP", r.x + 6 + bw / 2, by + 10, 10, equipped ? c.accent : "#2c6b42");
-                            SketchDrawer.rect(ctx, r.x + r.w / 2 + 3, by, bw, 20, { seed: 715 + i, strokeWidth: 1.4, color: can ? "#7a5812" : "#8c8277", fill: can ? "#f7e5a8" : "#e8e2d5" });
-                            SketchDrawer.text(ctx, lv >= 10 ? "MAX" : `▲ ${cost}G`, r.x + r.w / 2 + 3 + bw / 2, by + 10, 10, can ? "#5e430b" : "#4f473e");
-                        } else {
-                            SketchDrawer.rect(ctx, r.x + 12, r.y + r.h - 25, r.w - 24, 20, { seed: 710 + i, strokeWidth: 1.6, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
-                            SketchDrawer.drawCoin(ctx, r.x + r.w * 0.5 - 24, r.y + r.h - 15, 6.2, 730 + i);
-                            SketchDrawer.text(ctx, `${c.price}`, r.x + r.w * 0.5 - 10, r.y + r.h - 15, 11, canAfford ? "#5e430b" : "#4f473e", "left");
-                        }
-                    }
-                } else if (this.shopTab === "upgrades") {
-                    const maxScroll = this.getShopUpgradesMaxScroll();
-                    this.shopScrollY = Math.max(0, Math.min(maxScroll, this.shopScrollY));
-                    ctx.save();
-                    ctx.beginPath(); ctx.rect(0, this.shopContentTop, w, this.shopContentBottom - this.shopContentTop); ctx.clip();
-                    for (let i = 0; i < PERM_UPGRADES.length; i++) {
-                        const u = PERM_UPGRADES[i], r = this.shopUpgradeRects[i], ry = r.y - this.shopScrollY;
-                        if (ry + r.h < this.shopContentTop - 10 || ry > this.shopContentBottom + 10) continue;
-                        const lv = this.saveManager.getUpgradeLevel(u.id), maxed = false;
-                        const cost = maxed ? 0 : this.saveManager.getUpgradeCost(u), canAfford = !maxed && this.saveManager.data.gold >= cost;
-                        SketchDrawer.rect(ctx, r.x, ry, r.w, r.h, { seed: 700 + i * 13 + boilSeed, strokeWidth: 1.8, color: maxed ? "#3d5e39" : "#23201c", fill: maxed ? "#edf5eb" : "#fffdf8" });
-                        SketchDrawer.rect(ctx, r.x + 8, ry + 8, 30, r.h - 16, { seed: 720 + i, strokeWidth: 1.5, color: "#2e548a", fill: "#e6edf7" });
-                        SketchDrawer.text(ctx, u.abbr, r.x + 23, ry + r.h * 0.51, 12, "#2e548a");
-                        SketchDrawer.text(ctx, `${u.name} (Lv ${lv})`, r.x + 46, ry + r.h * 0.36, 12, "#23201c", "left");
-                        SketchDrawer.text(ctx, u.desc, r.x + 46, ry + r.h * 0.68, 9.5, "#3d362f", "left", "middle", false);
-                        if (maxed) SketchDrawer.text(ctx, "MAX", r.x + r.w - 30, ry + r.h * 0.51, 11.5, "#2c6b42");
-                        else {
-                            SketchDrawer.rect(ctx, r.x + r.w - 64, ry + 10, 56, r.h - 20, { seed: 740 + i, strokeWidth: 1.4, color: canAfford ? "#7a5812" : "#8c8277", fill: canAfford ? "#f7e5a8" : "#e8e2d5" });
-                            SketchDrawer.text(ctx, `${cost}G`, r.x + r.w - 36, ry + r.h * 0.51, 11, canAfford ? "#5e430b" : "#4f473e");
-                        }
-                    }
                     ctx.restore();
+                } else if (this.shopTab === "companions") {
+                    this.drawCompanions(ctx, boilSeed);
                 } else if (this.shopTab === "stats") {
                     const br = this.saveManager.data.bestRun;
                     const pw = Math.min(w - 80, 440), ph = Math.min(200, this.shopContentBottom - this.shopContentTop - 10), px = (w - pw) * 0.5, py = this.shopContentTop + 8;
@@ -4219,7 +4315,7 @@
                         });
                         SketchDrawer.text(ctx, `${isDone ? "★ " : ""}${a.name}`, cx + 10, cy + 16, 11.5, isDone ? tierInfo.color : "#4a443c", "left");
                         SketchDrawer.text(ctx, a.desc, cx + 10, cy + 32, 9.5, "#61594f", "left", "middle", false);
-                        SketchDrawer.text(ctx, `+${tierInfo.reward}G`, cx + cardW - 10, cy + 16, 10.5, isDone ? "#7a5812" : "#877f75", "right");
+                        SketchDrawer.text(ctx, a.tier === "legendary" ? "+20 DIAMONDS" : `+${tierInfo.reward}G`, cx + cardW - 10, cy + 16, 10.5, isDone ? "#7a5812" : "#877f75", "right");
 
                         const pct = Math.max(0, Math.min(1, rawVal / a.goal));
                         const bw = cardW - 76;
@@ -4291,6 +4387,7 @@
                 for (const c of this.player.ability.clouds || []) {
                     ctx.fillStyle = `rgba(92,170,70,${0.3 * Math.min(1, c.t)})`; ctx.beginPath(); ctx.arc(c.x, c.y, 26 + (3 - c.t) * 4, 0, 7); ctx.fill();
                 }
+                this.player.ability.drawVines(ctx);
                 const enemies = this.enemyPool.items; for (let i = 0; i < enemies.length; i++) {
                     const e = enemies[i]; e.render(ctx, boilSeed);
                     if (e.active && e.bleed > 0) {
@@ -4323,7 +4420,6 @@
                 skillTray(this, ctx, boilSeed);
                 this.joystick.render(ctx, boilSeed);
                 this.renderAbilityButton(ctx, boilSeed);
-                this.muteBtn.render(ctx, boilSeed);
                 this.backBtn.render(ctx, boilSeed);
                 if (this.paused) this.renderPause(ctx, boilSeed);
             }
@@ -4593,7 +4689,7 @@ class Boss extends Enemy {
       else if (id==="disciplinedStrike") this.start("barrage", 0.4, a);
       else if (id==="holySmite") S.add({type:"rock", holy:true, x:pl.x, y:pl.y, r:80, t:1, max:1, dmg:dmg*1.4});
       else if (id==="undeadSummon") S.summon(ENEMY_TYPES.skeleton, 3, this);
-      else if (id==="warWrath") { this.buff = 6; this.inv = 1.5; }
+      else if (id==="warWrath" || id==="shockHammer") { this.buff = 6; this.inv = 1.5; }
       else { pl.applySlow(3); S.stun = Math.max(S.stun, 0.7); }
     }
   }
@@ -4666,7 +4762,7 @@ class BossSystem {
   }
   payout(){
     const g = this.g, st = g.player.stats; this.reward = false;
-    const gold = Math.round((120*this.tier + st.level*5)*(1+g.saveManager.getUpgradeLevel("goldGain")*0.1));
+    const gold = Math.round((120*this.tier + st.level*5));
     g.runGold += gold; g.saveManager.data.stats.totalGoldEarned += gold;
     g.dmgNumbers.spawn(g.player.x, g.player.y-30, gold, "#d9a726", true, "GOLD +");
     g.levelUpQueue += 1; // bonus card
@@ -4739,7 +4835,7 @@ class BossSystem {
     if (!this.on) return;
     const g = this.g, main = this.list.filter(b => b.active && !b.mini); if (!main.length) return;
     const W = g.width, ins = g.safeInsets, left = Math.max(18, ins.left+14) + Math.max(130, Math.min(200, W*.23)) + 16;
-    const right = Math.max(16, ...[g.muteBtn, g.backBtn].map(b => b && b.x > W/2 ? W-b.x+12 : 0));
+    const right = Math.max(16, ...[g.backBtn].map(b => b && b.x > W/2 ? W-b.x+12 : 0));
     const side = Math.max(left, right); let w = Math.min(440, W-side*2), y = Math.max(8, ins.top+6);
     if (w < 180) { w = Math.min(340, W-32); y += 112; }
     const x = (W-w)/2, pct = Math.max(0, Math.min(1, main.reduce((n,b) => n+b.hp, 0)/this.max0)), ph = Math.max(...main.map(b => b.ph));
@@ -5016,11 +5112,11 @@ function skillTray(g, ctx, seed) {
   const canShow = g => g.stateMachine.current === GameStates.MENU && !g.tutorialVisible && !g.quitOverlayVisible;
   const gearBox = g => ({ x: g.width - 46 - Math.max(16, (g.safeInsets.right || 0) + 12), y: g.height - 46 - Math.max(16, (g.safeInsets.bottom || 0) + 12), w: 46, h: 46 });
   const layout = g => {
-    const w = Math.min(g.width - 32, 340), h = 298, x = (g.width - w) / 2, y = Math.max(8, (g.height - h) / 2), R = x + w - 16;
+    const w = Math.min(g.width - 32, 340), h = 346, x = (g.width - w) / 2, y = Math.max(8, (g.height - h) / 2), R = x + w - 16;
     return { panel: { x, y, w, h }, hits: {
       musicDown: { x: R - 140, y: y + 56, w: 36, h: 36 }, musicUp: { x: R - 36, y: y + 56, w: 36, h: 36 },
       sfxDown: { x: R - 140, y: y + 104, w: 36, h: 36 }, sfxUp: { x: R - 36, y: y + 104, w: 36, h: 36 },
-      auto: { x: R - 76, y: y + 152, w: 76, h: 36 }, nums: { x: R - 76, y: y + 200, w: 76, h: 36 }, close: { x: x + w / 2 - 60, y: y + 248, w: 120, h: 36 } } };
+      auto: { x: R - 76, y: y + 152, w: 76, h: 36 }, nums: { x: R - 76, y: y + 200, w: 76, h: 36 }, fx: { x: R - 76, y: y + 248, w: 76, h: 36 }, close: { x: x + w / 2 - 60, y: y + 296, w: 120, h: 36 } } };
   };
   const inside = (b, p) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
   const box = (c, b, label, seed, fill = "#fffdf8") => {
@@ -5052,6 +5148,9 @@ function skillTray(g, ctx, seed) {
     const nums = d.dmgNumbers !== false;
     SketchDrawer.text(c, "Floating numbers", P.x + 16, H.nums.y + 18, 13, "#23201c", "left");
     box(c, H.nums, nums ? "ON" : "OFF", 945, nums ? "#d5efe4" : "#e8e2d5");
+    const fx = d.screenFx !== false;
+    SketchDrawer.text(c, "Shake & vibration", P.x + 16, H.fx.y + 18, 13, "#23201c", "left");
+    box(c, H.fx, fx ? "ON" : "OFF", 946, fx ? "#d5efe4" : "#e8e2d5");
     box(c, H.close, "CLOSE", 944);
   };
 
@@ -5071,6 +5170,7 @@ function skillTray(g, ctx, seed) {
       const H = layout(this).hits, d = this.saveManager.data, hit = Object.keys(H).find(k => inside(H[k], pt));
       if (!hit) return;
       if (hit === "close") this.settingsOpen = false;
+      else if (hit === "fx") d.screenFx = d.screenFx === false;
       else if (hit === "nums") d.dmgNumbers = d.dmgNumbers === false;
       else if (hit === "auto") { d.autoRes = !d.autoRes; this.scaledAt = performance.now(); this.avgGap = 16.7; this.setQuality(d.autoRes ? 1.5 : 2.5); }
       else {
@@ -5097,7 +5197,7 @@ function skillTray(g, ctx, seed) {
     if (this.tutorialVisible || this.stateMachine.current !== GameStates.PLAYING) return;
     const list = [];
     for (const e of this.enemyPool.items) if (e.active) list.push({ o: e, r: e.radius, w: e.isBoss ? 0 : 1 });
-    for (const z of this.player.ability.zombies || []) if (z.on) list.push({ o: z, r: z.body.radius, w: 1 });
+    for (const z of [...this.player.ability.zombies || [], ...(this.allies||[]).flatMap(h=>h.ability.zombies||[])]) if (z.on) list.push({ o: z, r: z.body.radius * 1.4, w: 1 });
     list.sort((a, b) => a.o.x - b.o.x);
     let maxR = 0; for (const it of list) if (it.r > maxR) maxR = it.r;
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
@@ -5112,7 +5212,7 @@ function skillTray(g, ctx, seed) {
         A.o.x -= ux * push * A.w; A.o.y -= uy * push * A.w;
         B.o.x += ux * push * B.w; B.o.y += uy * push * B.w;
       }
-    for (const z of this.player.ability.zombies || []) if (z.on) { z.body.x = z.x; z.body.y = z.y; }
+    for (const z of [...this.player.ability.zombies || [], ...(this.allies||[]).flatMap(h=>h.ability.zombies||[])]) if (z.on) { z.body.x = z.x; z.body.y = z.y; }
   };
 }
 
@@ -5165,7 +5265,7 @@ const SK = {
  focus:"Casting above 50% mana: +30% ability dmg for that cast. Once.", rhythm:"Dealing damage trims 0.15s off cooldown, at most every 0.25s (not below 2s left; not War Wrath). Once.",
  vital:"Extra mana per second: 1 + 50 × lifesteal + 2 × (heal power − 1). Once.", glass:"×1.25 attack and ability dmg, ×0.85 max HP, applied to your values when taken. Once.",
  secondWind:"Once per run, lethal damage leaves you at 40% max HP × heal power with 1.8s invulnerability." };
-const AB = {
+var AB = window.AB = {
  swordSpin:["Spin radius 84; every 0.25s hits for 50% ability dmg (min 8), with lifesteal.","ss_dur:+1.5s","ss_rad:+22 radius","ss_ls:+3% lifesteal on spin hits","ss_cd:cooldown ×0.7 (floor 7s)"],
  arrowBurst:["8 arrows in a ring, each 60% attack + 60% ability dmg.","ab_cnt:+3 arrows","ab_prc:+2 pierce","ab_spr:second wave","ab_cd:cooldown ×0.8 (floor half base)"],
  woundHeal:["Heals (15% max HP + 50% ability dmg) × heal power.","wh_amt:+20% heal","wh_dr:4s damage reduction: 5% + 10% per stack (total cap 75%)","wh_hot:5s regen of 1.2% max HP/s per stack × heal power","wh_cd:cooldown ×0.8 (floor half base)"],
@@ -5174,6 +5274,9 @@ const AB = {
  elementalOrbit:["4 orbs at radius 72: 50% ability dmg (min 10), 0.35s per foe, knockback 70 (bosses 6), lifesteal, block shots. When it ends they fly outward, hitting for 3× ability dmg (min 40).","eo_dur:+2s","eo_rad:+24 radius","eo_orb:+2 orbs","eo_cd:cooldown ×0.8 (floor half base), faster spin"],
  holySmite:["3 smites on random foes in view after about 0.35s; radius 62, 220% ability dmg.","cs_cnt:+1 smite","cs_rad:+16 radius","cs_echo:second strike at 30% damage per stack","cs_cd:cooldown ×0.7"],
  undeadSummon:["Raises recent kills (not bosses) as thralls. Cap 5.","nc_cnt:+2 cap","nc_pow:+35% thrall HP and damage","nc_boom:a dying thrall explodes (radius 80) for ability dmg × stacks","nc_cd:cooldown ×0.7; thralls move and attack faster"],
+ shockHammer:["6s: basic attack damage ×2. Swings send shockwaves (radius 100, 50% ability dmg) that knock back and stun 1s. Bosses are not knocked back.","mastery:"],
+ dreadAura:["5s: every enemy except bosses and elites flees and cannot attack you. Shots already fired still hurt."],
+ wildVines:["Vines grow for 4s. Non-bosses caught are stunned and take 30% ability dmg every 0.5s. A vine withers once it stops growing and holds nothing alive."],
  warWrath:["6s: damage, move and attack speed ×1.35. Drains 5% max HP/s, never below 1 HP. Cooldown is at least duration + 4s.","ww_dur:+2s","ww_pow:+0.15 to the multiplier","ww_drn:30% less drain","ww_cd:cooldown ×0.7 (downtime stays 4s)"],
  holyDefense:["3s invulnerability.","hd_dur:+1.5s","hd_cd:cooldown ×0.7","hd_heal:heals (8 + 15% ability dmg) × heal power per stack","hd_burst:hits within 130 for 70% ability dmg per stack"],
  disciplinedStrike:["6s flurry: attack speed ×6 (max 18 attacks/s).","ds_dur:+2s","ds_dmg:+20% attack damage","ds_prc:+2 pierce","ds_cd:cooldown ×0.7"],
@@ -5196,7 +5299,7 @@ const STATUS = [
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
 function entries(g, tab) {
   if (tab === 0) return STATUS.map(s => [s[0], s[1], [s[2]]]);
-  if (tab === 1) return SKILL_POOL.map(s => [s.name, s.inf ? "Stacks without limit" : "Once per run", [SK[s.id] || s.desc, "Source: level-up skill card, any character."]]);
+  if (tab === 1) return SKILL_POOL.map(s => [s.name, s.inf ? "Stacks without limit" : "Once per run", [SK[s.id] || s.desc, s.hero ? "Source: level-up skill card, " + CHARACTERS.find(c => c.abilityDef.id === s.hero).name + " only." : "Source: level-up skill card, any character."]]);
   if (tab === 2) return CHARACTERS.map(c => { const a = c.abilityDef, info = AB[a.id] || [c.desc], extra = {};
     info.slice(1).forEach(x => { const i = x.indexOf(":"); extra[x.slice(0,i)] = x.slice(i+1); });
     return [a.name, c.name, [info[0], `Mana ${a.manaCost}. Cooldown ${a.cooldown}s.` + (a.duration ? ` Duration ${a.duration}s.` : ""),
@@ -5204,11 +5307,10 @@ function entries(g, tab) {
   if (tab === 3) { // sample the real card generator so values follow the code
     const seen = {}, lv = 1, fake = Object.create(g); fake.player = { stats: { level: lv }, stacks: {}, skills: new Set() };
     for (let i = 0; i < 400; i++) { const c = g.makeStatUpgradeCard.call(fake); seen[c.abbr + c.desc.replace(/\d+/g,"")] = c; }
-    return Object.values(seen).map(c => [c.name, "Stat card, no pick limit", [c.desc, "Numbers shown are for level 1; flat bonuses grow with your level.", "Caps from cards: attack speed 2.5, heal power 2.5, view 1.5, move 360, reduction 70%, lifesteal 12%."]]); }
-  const m = g.saveManager;
-  return PERM_UPGRADES.map(u => [u.name, `Level ${m.getUpgradeLevel(u.id)}`, [u.desc + ".", `Next level costs ${m.getUpgradeCost(u)} gold (${u.baseCost} + ${u.costStep} per level). No level limit.`, "Bought in the shop; applies to every character."]]);
+    const own = Object.entries(HERO_STATS).flatMap(([id, l]) => l.map(c => [c[0], CHARACTERS.find(h => h.abilityDef.id === id).name + " only, no pick limit", [c[2]]]));
+    return own.concat(Object.values(seen).map(c => [c.name, "Stat card, no pick limit", [c.desc, "Numbers shown are for level 1; flat bonuses grow with your level.", "Caps from cards: attack speed 2.5, heal power 2.5, view 1.5, move 360, reduction 70%, lifesteal 12%."]])); }
 }
-const TABS = ["Status","Skills","Abilities","Stat cards","Permanent"];
+const TABS = ["Status","Skills","Abilities","Stat cards"];
 function openBook(g) {
   g.settingsOpen = false; g.bookOpen = true;
   const el = document.createElement("div"); el.id = "book";
@@ -5379,6 +5481,559 @@ function deflect(g, p, a, spd) {
   };
 }
 </script>
+<script>
+/* ===== REROLL / BANISH / SKIP + IMPACT FEEDBACK ===== */
+{ const G = Game.prototype;
+  const wrap = (k, f) => { const old = G[k]; G[k] = function(...a) { return f.call(this, old, ...a); }; };
+  const real = g => Object.getPrototypeOf(g) === G; // false for the menu demo
+  const key = c => c.typeLabel + "|" + c.abbr;
+  // a card that is not banished and not in `avoid`
+  const fresh = (g, gen, avoid) => {
+    for (let i = 0; i < 40; i++) for (const c of gen.call(g)) if (!g.banned.has(key(c)) && !avoid.some(a => key(a) === key(c))) return c;
+    return g.makeStatUpgradeCard();
+  };
+  let generate;
+  wrap("startNewRun", function(o, ...a) {
+    Object.assign(this, { rerolls: 3, banishes: 2, banishing: false, banned: new Set(), shake: 0, freeze: 0 });
+    return o.apply(this, a);
+  });
+  wrap("generateLevelUpCards", function(o) {
+    generate = o; this.banishing = false;
+    const cards = o.call(this);
+    cards.forEach((c, i) => { if (this.banned.has(key(c))) cards[i] = fresh(this, o, cards); });
+    return cards;
+  });
+  wrap("pickLevelUpCard", function(o, i) {
+    if (!this.banishing) return o.call(this, i);
+    const card = this.levelUpCards[i];
+    if (!card) return;
+    this.banishing = false; this.banishes--; this.banned.add(key(card));
+    this.levelUpCards[i] = fresh(this, generate, this.levelUpCards);
+    this.audio.playUi("select");
+  });
+  const buttons = g => {
+    const a = g.levelUpCardRects[0], b = g.levelUpCardRects[2], gap = 8, w = (b.x + b.w - a.x - gap * 2) / 3;
+    return [["reroll", `REROLL (${g.rerolls})`, g.rerolls > 0], ["banish", g.banishing ? "CANCEL" : `BANISH (${g.banishes})`, g.banishes > 0], ["skip", "SKIP +10% HP", true]]
+      .map(([id, label, on], i) => ({ id, label, on, x: a.x + i * (w + gap), y: a.y + a.h + 10, w, h: 38 }));
+  };
+  const press = (g, id) => {
+    if (id === "reroll") {
+      g.rerolls--; const old = g.levelUpCards.slice(), next = [];
+      for (let i = 0; i < 3; i++) next.push(fresh(g, generate, old.concat(next)));
+      g.levelUpCards = next; g.banishing = false; g.cardsAt = performance.now() - 600;
+    } else if (id === "banish") g.banishing = !g.banishing;
+    else {
+      const p = g.player.stats; p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.1); g.banishing = false;
+      if (g.levelUpQueue > 0) g.openNextLevelUp(); else g.stateMachine.transition(GameStates.PLAYING);
+    }
+    g.audio.playUi("select");
+  };
+  wrap("renderLevelUpOverlay", function(o, ctx, boil) {
+    o.call(this, ctx, boil);
+    for (const b of buttons(this)) {
+      SketchDrawer.rect(ctx, b.x, b.y, b.w, b.h, { seed: 960 + boil, strokeWidth: 1.8, color: "#23201c", fill: !b.on ? "#bdb6aa" : b.id === "banish" && this.banishing ? "#e8bfb8" : "#fffdf8" });
+      SketchDrawer.text(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2, Math.min(13, b.w / 9), "#23201c");
+    }
+    if (this.banishing) SketchDrawer.text(ctx, "Tap a card to remove it for this run", this.width / 2, this.height * 0.255, 13, "#ffd9d2");
+  });
+  wrap("start", function(o, ...a) {
+    window.addEventListener("pointerdown", e => {
+      if (e.target !== this.canvas || this.stateMachine.current !== GameStates.LEVEL_UP || performance.now() - (this.cardsAt || 0) < 1000) return;
+      const pt = this.getCanvasPoint(e), b = buttons(this).find(b => b.on && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h);
+      if (b) { e.stopImmediatePropagation(); e.preventDefault(); press(this, b.id); }
+    }, true);
+    return o.apply(this, a);
+  });
 
+  const hit = (g, shake, freeze, buzz) => {
+    if (!real(g) || g.saveManager.data.screenFx === false) return;
+    g.shake = Math.max(g.shake || 0, shake); g.freeze = Math.max(g.freeze || 0, freeze);
+    if (navigator.vibrate) navigator.vibrate(buzz);
+  };
+  wrap("onEnemyKilled", function(o, e, ...a) {
+    if (e.isBoss) hit(this, 14, 0.16, 80); else if (e.elite) hit(this, 8, 0.08, 40);
+    return o.call(this, e, ...a);
+  });
+  wrap("updatePlaying", function(o, dt) {
+    if (!real(this)) return o.call(this, dt);
+    if (this.freeze > 0) { this.freeze -= dt; return; }
+    this.shake = Math.max(0, (this.shake || 0) - dt * 40);
+    const p = this.player.stats, hp = p.hp, out = o.call(this, dt);
+    if (hp - p.hp > p.maxHp * 0.015) hit(this, 5, 0, 20);
+    return out;
+  });
+  wrap("renderPlaying", function(o, ...a) {
+    const s = real(this) && this.stateMachine.current === GameStates.PLAYING ? this.shake || 0 : 0, c = this.camera, x = c.x, y = c.y;
+    if (s) { c.x += (Math.random() - 0.5) * s; c.y += (Math.random() - 0.5) * s; }
+    o.apply(this, a); c.x = x; c.y = y;
+  });
+}
+</script>
+
+<script>
+/* ===== KING / CHRONOMANCER / GUARDIAN ===== */
+window.heroShot=id=>({archer:"arrow",mage:"arcaneBolt",chronomancer:"arcaneBolt",assassin:"daggerSlash",monk:"clawSlash",beastman:"clawSlash",druid:"arcane",hexer:"arcane",cleric:"arcane",necromancer:"arcane",alchemist:"vial",king:"default"}[id]||"swordSlash");
+{
+const hero=(id,name,role,price,ab,desc,hp,mana,spd,dr,ad,ap,accent)=>({id,name,role,price,abilityDef:ab,desc,accent,stats:{maxHp:hp,maxMana:mana,manaRegen:5.5,moveSpeed:spd,damageReduction:dr,lifesteal:0.01,attackDamage:ad,abilityDamage:ap}});
+CHARACTERS.push(
+ hero("king","King","Ranged",5000,{id:"royalSummon",name:"Royal Summons",manaCost:45,cooldown:24,duration:15},"Summons a hero guard",130,120,245,0.12,24,45,"#9c5e08"),
+ hero("chronomancer","Chronomancer","Ranged",4600,{id:"timeStop",name:"Time Stop",manaCost:50,cooldown:28,duration:5},"Stops time itself",95,130,250,0.05,26,45,"#1d5785"),
+ hero("guardian","Guardian","Melee",3900,{id:"aegis",name:"Mirror Aegis",manaCost:30,cooldown:18,duration:6},"Tank and reflect",170,95,230,0.18,26,36,"#4a6b7c"));
+CHARACTERS.sort((a,b)=>a.price-b.price);
+// [id, card name, abbr, description]
+const cards={
+ royalSummon:{stats:[["Royal Feast","RF","+20 max HP, +8 mana.",{maxHp:20,maxMana:8}],["War Chest","WC","+5 attack and ability dmg.",{attackDamage:5,abilityDamage:5}],["Marching Orders","MO","+4% move, +6% atk speed.",{move:.04,attackSpeed:.06}]],
+  skills:[["k_tithe","Royal Tithe","RT","While a hero is summoned, heal 1% max HP/s."],["k_arms","Call to Arms","CA","Summoned hero attacks 25% faster."],["k_decree","Parting Decree","PD","Summon leaving unleashes a damaging blast."]],
+  ups:[["ks_dur","Long Service","D+","+3s summon."],["ks_pow","Knighthood","PW","Summoned hero deals +20% damage."],["ks_cd","Royal Haste","CD","-20% cooldown."],["ks_max","Round Table","+1","+1 hero per summon. No duplicates."]]},
+ timeStop:{stats:[["Sands","SD","+12 mana, +0.6 regen.",{maxMana:12,manaRegen:.6}],["Quick Hands","QH","+8% atk speed, +3 attack dmg.",{attackSpeed:.08,attackDamage:3}],["Paradox","PX","+7 ability dmg, +3% move.",{abilityDamage:7,move:.03}]],
+  skills:[["c_store","Stored Momentum","SM","Frozen shots deal +25% damage."],["c_loan","Borrowed Time","BR","Each released frozen shot returns 0.5 mana."],["c_lag","Time Lag","TL","Foes are slowed 3s after time resumes."]],
+  ups:[["ts_dur","Long Second","D+","+1s time stop."],["ts_as","Overclock","AS","+30% attack speed while stopped."],["ts_cd","Rewind","CD","-20% cooldown."]]},
+ aegis:{stats:[["Heavy Plate","HP","+2% reduction, +18 max HP.",{damageReduction:.02,maxHp:18}],["Shield Arm","SA","+4 attack dmg, +10 max HP.",{attackDamage:4,maxHp:10}],["Patient Heart","PH","+0.8% lifesteal, +6% heal power.",{lifesteal:.008,healPower:.06}]],
+  skills:[["g_stead","Steadfast","SF","+6% damage reduction."],["g_mend","Vindication","VD","Heal 10% of reflected damage."],["g_slam","Shield Slam","SS","Casting blasts and pushes nearby foes."]],
+  ups:[["ag_dur","Unyielding","D+","+1.5s aegis."],["ag_ref","Spiked Mirror","RF","Reflect +30% more damage."],["ag_cd","Ready Guard","CD","-20% cooldown."]]}};
+for(const [aid,c] of Object.entries(cards)){
+ HERO_STATS[aid]=c.stats;
+ SKILL_POOL.push(...c.skills.map(([id,name,abbr,desc])=>({id,name,abbr,desc,inf:false,hero:aid})));
+ ABILITY_UPGRADES[aid]=c.ups.map(([id,name,abbr,desc])=>({id,name,abbr,desc,maxStacks:id==="ks_max"?CHARACTERS.length-2:Infinity})).concat({id:"mastery",name:"Ability Mastery",abbr:"AM",desc:"+8 Ability Dmg, -3% cooldown.",maxStacks:Infinity});
+}
+window.AB.royalSummon=["Summons a random hero (never the King) for 15s. Round Table adds more, all different. It uses its own attack and ability, guards you, blocks shots and cannot be hurt. Your stat and skill cards boost it. The King has no basic attack."];
+window.AB.timeStop=["Time stops for 5s. Only you and your companion act, at 2x your attack speed. Shots hang frozen until time resumes."];
+window.AB.aegis=["For 6s gain +50% damage reduction (max 99%). Damage prevented is reflected to the attacker."];
+
+const stat=(g,k,n=1)=>{const s=g.saveManager.data.stats;s[k]=(s[k]||0)+n;};
+for(const [id,tier,name,desc,goal,k] of [
+ ["kg1","common","Long Live the King","Summon 1 hero.",1,"summons"],["kg2","rare","Royal Court","Summon 25 heroes.",25,"summons"],["kg3","superRare","Loyal to the End","Summons block 100 shots.",100,"blocks"],["kg4","legendary","Kingdom Come","Reach level 25 as King.",25,"@king"],
+ ["ch1","common","Hold That Thought","Stop time once.",1,"stops"],["ch2","rare","Frozen Volley","Release 200 frozen shots.",200,"frozen"],["ch3","superRare","Time Lord","Stop time 75 times.",75,"stops"],["ch4","legendary","Eternity","Reach level 25 as Chronomancer.",25,"@chronomancer"],
+ ["gd1","common","Right Back at You","Reflect 100 damage.",100,"reflected"],["gd2","rare","Mirror Wall","Reflect 2000 damage.",2000,"reflected"],["gd3","superRare","Own Medicine","Defeat 50 foes by reflection.",50,"mirrorKills"],["gd4","legendary","The Unbroken","Reach level 25 as Guardian.",25,"@guardian"]])
+ ACHIEVEMENTS.splice(ACHIEVEMENTS.length-1,0,{id,tier,name,desc,goal,val:k[0]==="@"?s=>(s.charMaxLevel||{})[k.slice(1)]||0:s=>s[k]||0});
+ACHIEVEMENTS.find(a=>a.id==="z7").goal=ACHIEVEMENTS.length-1;
+const z4=ACHIEVEMENTS.find(a=>a.id==="z4");z4.goal=CHARACTERS.length;z4.desc=`Unlock all ${CHARACTERS.length} characters.`;
+
+const draw0=drawCharacterSprite;
+drawCharacterSprite=function(ctx,c,x,y,r,angle=0,bob=0,stride=0,seed=60,fill=null){
+ if(!["king","chronomancer","guardian"].includes(c.id))return draw0.apply(this,arguments);
+ const {P,E,L,both,eyes,shadow}=sketchKit(ctx,r,seed,fill),k=stride/r;
+ ctx.save();ctx.translate(x,y);shadow();ctx.translate(0,bob);ctx.rotate(angle);
+ // same building blocks as the original heroes: feet, torso, shoulders, hands, round head
+ const skin="#e8c09a";
+ const body=(cloth,wide=.66,hand=skin)=>{both(s=>E(s*k,s*.38,.3,.2,"#4a382b"));E(-.08,0,.46,wide,cloth,2.2);both(s=>{E(.14,s*wide,.29,.2,cloth);E(.5-s*k,s*(wide-.02),.18,.17,hand);});};
+ const head=(col=skin,q=.45)=>E(.1,0,q,q,col,2.1);
+ const cape=(col,len=1.2)=>P([[.05,-.55],[-len,-.65-k],[-len+.2,0],[-len,.65-k],[.05,.55]],col,2);
+ if(c.id==="king"){
+  cape("#a52a22",1.25);P([[-.25,-.62],[-.55,-.4],[-.45,0],[-.55,.4],[-.25,.62]],"#f2ede4",1.4);body("#6f3c80");
+  L(.35,.64,1.15,.64,3.2,"#a87b12");E(1.27,.64,.17,.17,"#d93829",1.4);
+  head();P([[.3,-.3],[.75,-.2],[.88,0],[.75,.2],[.3,.3],[.45,0]],"#f2ede4",1.3);eyes(.34,.17);
+  P([[.2,-.4],[-.02,-.24],[.02,-.5],[-.28,-.3],[-.5,-.52],[-.45,-.15],[-.68,0],[-.45,.15],[-.5,.52],[-.28,.3],[.02,.5],[-.02,.24],[.2,.4]],"#f2c94c",1.6);E(-.18,0,.09,.09,"#d93829",1);
+ }else if(c.id==="chronomancer"){
+  cape("#24456f",1.1);body("#3f6fa8");
+  L(.15,.66,1.15,.66,3,"#7a4d28");P([[.98,.44],[1.55,.44],[1.3,.66],[1.55,.88],[.98,.88],[1.23,.66]],"#fbf0d1",1.4);L(.98,.44,.98,.88,3,"#a87b12");L(1.55,.44,1.55,.88,3,"#a87b12");
+  head(undefined,.5);head("#2e548a",.5);E(.3,0,.27,.3,skin,1.3);P([[-.3,-.18],[-.75,0],[-.3,.18]],"#2e548a");eyes(.42,.12,"#1d5785");E(-.12,0,.14,.14,"#f2c94c",1.2);
+ }else{
+  cape("#8f2c23",1);
+  both(f=>E(f*k,f*.38,.3,.2,"#4a382b"));E(-.08,0,.46,.72,"#6e8494",2.2);
+  both(f=>{E(.14,f*.72,.29,.2,"#6e8494");L(.2,f*.72,.85,f*.66,7);L(.2,f*.72,.85,f*.66,4.5,"#6e8494");});
+  head("#aab4bd",.47);L(.45,-.22,.45,.22,3);L(-.6,0,.2,0,6,"#3f6fa8");
+  P([[.82,-1.3],[1.25,-1.15],[1.5,-.55],[1.58,0],[1.5,.55],[1.25,1.15],[.82,1.3],[.98,.6],[1.02,0],[.98,-.6]],"#4a6b7c",2.6);
+  L(1.12,-.95,1.22,0,1.6,"#c8d4dc");L(1.22,0,1.12,.95,1.6,"#c8d4dc");P([[1.18,-.24],[1.46,0],[1.18,.24],[1.06,0]],"#f2c94c",1.3);
+  both(f=>E(.9,f*.72,.18,.19,"#aab4bd",1.6));
+ }
+ ctx.restore();};
+
+const A=Ability.prototype,au=A.update,act=A.activate,add=A.addUpgrade,icon=A.renderIcon,G=Game.prototype,P=Player.prototype,take=P.takeDamage;
+const inc=PlayerStats.prototype.applyIncomingDamage;
+A.addUpgrade=function(id){add.call(this,id);if(["ks_cd","ts_cd","ag_cd"].includes(id))this.cooldown=Math.max(this.baseCooldown*.5,this.cooldown*.8);};
+A.renderIcon=function(c,x,y){const t={royalSummon:"♛",timeStop:"⧗",aegis:"⛨"}[this.id];if(t)SketchDrawer.text(c,t,x,y,26,"#23201c");else icon.apply(this,arguments);};
+A.update=function(dt,p,g){au.call(this,dt,p,g);if(this.id==="timeStop"&&g.stop>0)p.attackSpeedMultiplier*=2*(1+.3*this.getStacks("ts_as"));};
+const blast=(g,x,y,d,push)=>{g.particles.spawnRing(x,y,15,150,"#d9a726",.4,5);for(const e of g.enemyPool.items)if(e.active&&Math.hypot(e.x-x,e.y-y)<150+e.radius){if(push&&!e.isBoss){const a=Math.atan2(e.y-y,e.x-x);e.x+=Math.cos(a)*60;e.y+=Math.sin(a)*60;}g.recordDamage(d);g.dmgNumbers.spawn(e.x,e.y,d,"#d9a726");if(e.takeDamage(d))g.onEnemyKilled(e);}};
+const BASE=["maxHp","maxMana","manaRegen","moveSpeed","damageReduction","lifesteal","attackDamage","abilityDamage","attackSpeed","healPower","fov"];
+function summon(g){
+ game_=g;const k=g.player,pool=CHARACTERS.filter(c=>c.id!=="king"&&!g.allies.some(a=>a.characterDef.id===c.id)),def=pool[Math.random()*pool.length|0],a=new Player();
+ a.reset(k.x+50,k.y,def);a.base={...a.stats};a.skills=k.skills;a.stacks=k.stacks;a.invulnTimer=1e9;g.allies.push(a);
+ stat(g,"summons");g.dmgNumbers.spawn(k.x,k.y-30-16*(g.allies.length-1),0,"#9c5e08",true,def.name+" ");
+}
+const can=A.canActivate;A.canActivate=function(p){return !(this.id==="royalSummon"&&game_?.allies?.length)&&can.call(this,p);};
+A.activate=function(p,g){
+ if(this.id==="royalSummon"&&g.allies.length)return false;
+ if(!act.call(this,p,g))return false;
+ const id=this.id;
+ if(id==="royalSummon"){this.activeTimer+=3*this.getStacks("ks_dur");for(let i=0;i<=this.getStacks("ks_max");i++)summon(g);}
+ if(id==="timeStop"){this.activeTimer+=this.getStacks("ts_dur");g.stop=this.activeTimer;g.held=[];stat(g,"stops");}
+ if(id==="aegis"){g.audio.playAbility("swordSpin");g.particles.spawnRing(p.x,p.y,14,80,"#4a6b7c",.4,5);this.activeTimer+=1.5*this.getStacks("ag_dur");if(p.stacks.g_slam)blast(g,p.x,p.y,p.stats.abilityDamage,true);}
+ if(["royalSummon","timeStop","aegis"].includes(id)){this.cooldownTimer=this.cdMax=id==="royalSummon"?this.cooldown:Math.max(this.cooldown,this.activeTimer+4);g.checkAchievements();}
+ return true;};
+
+// Thorn aura: turns red and blinks in its last 1.5s
+function thorns(c,x,y,left){
+ if(left<1.5&&Math.floor(left*8)%2)return;
+ const t=performance.now()/1400,r=28,n=12;c.save();c.globalAlpha=.38;c.beginPath();
+ for(let i=0;i<=n*2;i++){const q=t+i*Math.PI/n,d=i%2?r+6:r;c[i?"lineTo":"moveTo"](x+Math.cos(q)*d,y+Math.sin(q)*d);}
+ c.closePath();c.lineJoin="round";c.fillStyle=left<1.5?"rgba(201,74,61,.12)":"rgba(91,142,201,.1)";c.fill();
+ c.strokeStyle=left<1.5?"#c94a3d":"#4a6b7c";c.lineWidth=1.2;c.stroke();c.restore();
+}
+const rw=A.renderWorld;A.renderWorld=function(c,p,seed){rw.apply(this,arguments);
+ if(this.id==="aegis"&&this.activeTimer>0)thorns(c,p.x,p.y,this.activeTimer);
+ if(this.id==="royalSummon"){const h=game_?.allies?.find(h=>h.ability.id==="aegis"&&h.ability.activeTimer>0);if(h)thorns(c,p.x,p.y,h.ability.activeTimer);}};
+
+// Guardian (a summoned Guardian also shields the King)
+const guard=g=>[g.player,...g.allies||[]].some(h=>h&&h.ability.id==="aegis"&&h.ability.activeTimer>0);
+P.takeDamage=function(raw,attacker=null,g=null){
+ if(g&&g.stop>0)return;
+ if(!g||!guard(g))return take.apply(this,arguments);
+ const st=this.stats;let removed=0;
+ st.applyIncomingDamage=function(d,bonus=0){const dr=Math.min(.99,Math.max(0,Math.min(.75,this.damageReduction+bonus))+.5),out=d*(1-dr);removed=d-out;this.hp=Math.max(Math.min(this.floor,this.hp),this.hp-out);return out;};
+ const foe=attacker||(g.reflectTo&&g.reflectTo.active?g.reflectTo:g.findNearestEnemy(900));
+ // reflect before the base hit so a death still resolves normally
+ take.apply(this,arguments);delete st.applyIncomingDamage;
+ if(removed>0&&foe&&foe.active){const d=removed*(1+.3*this.ability.getStacks("ag_ref"));stat(g,"reflected",d);g.recordDamage(d);g.dmgNumbers.spawn(foe.x,foe.y,d,"#4a6b7c");
+  if(this.stacks.g_mend)st.hp=Math.min(st.maxHp,st.hp+d*.1*st.healPower);
+  if(foe.takeDamage(d)){stat(g,"mirrorKills");g.onEnemyKilled(foe);}g.checkAchievements();}
+};
+const bh=BossSystem.prototype.hurt;BossSystem.prototype.hurt=function(d){this.g.reflectTo=this.list.find(b=>b.active);bh.call(this,d);this.g.reflectTo=null;};
+const sk=SKILL_POOL; // Steadfast is applied once when picked
+const pick=G.pickLevelUpCard;G.pickLevelUpCard=function(i){const had=this.player.stacks.g_stead;pick.call(this,i);const s=this.player.stats;if(!had&&this.player.stacks.g_stead)s.damageReduction=Math.max(s.damageReduction,Math.min(.7,s.damageReduction+.06));};
+
+// Summoned hero
+function runAlly(g,dt){
+ const k=g.player,a=g.ally,ka=k.ability;
+ if(ka.activeTimer<=0&&!(g.stop>0)){if(k.stacks.k_decree)blast(g,a.x,a.y,k.stats.abilityDamage*2);g.allies=g.allies.filter(x=>x!==a);return;}
+ if(!g.kingBase)return;
+ const s=a.stats;for(const n of BASE)s[n]=a.base[n]+(k.stats[n]-g.kingBase[n]);
+ const pow=1+.2*ka.getStacks("ks_pow");s.attackDamage*=pow;s.abilityDamage*=pow;s.mana=s.maxMana;s.hp=s.maxHp;
+ let foe=null,best=320;for(const e of g.enemyPool.items)if(e.active){const d=Math.hypot(e.x-k.x,e.y-k.y)-e.radius;if(d<best){best=d;foe=e;}}
+ const ang=foe?Math.atan2(foe.y-k.y,foe.x-k.x):g.elapsed,n=g.allies.length,i=g.allies.indexOf(a),spot=ang+(foe?(i-(n-1)/2)*Math.min(.8,6.2/n):i*6.283/n),tx=k.x+Math.cos(spot)*60,ty=k.y+Math.sin(spot)*60,d=Math.hypot(tx-a.x,ty-a.y);
+ const roam=a.characterDef.role==="Melee";let gx=tx,gy=ty,gd=d;
+ if(roam){let near=1e9;const urgent=foe&&Math.hypot(foe.x-k.x,foe.y-k.y)-foe.radius<130;
+  if(!urgent){foe=null;for(const e of g.enemyPool.items)if(e.active&&Math.hypot(e.x-k.x,e.y-k.y)<450){const q=Math.hypot(e.x-a.x,e.y-a.y)-e.radius+110*g.allies.filter(h=>h!==a&&h.target===e).length;if(q<near){near=q;foe=e;}}}
+  if(foe){const stop=foe.radius+a.radius+24,side=i*6.283/n;a.target=foe;gx=foe.x+Math.cos(side)*stop;gy=foe.y+Math.sin(side)*stop;gd=Math.hypot(gx-a.x,gy-a.y);}}
+ a.speedMultiplier=a.attackSpeedMultiplier=1;
+ g.player=a;
+ try{
+  a.ability.update(dt,a,g);
+  const m=Math.min(1,gd/40),dashing=a.ability.id==="quickDash"&&a.ability.activeTimer>0;a.update(dt,!dashing&&gd>3?{x:(gx-a.x)/gd*m,y:(gy-a.y)/gd*m}:{x:0,y:0});a.invulnTimer=1e9;
+  if(Math.hypot(a.x-k.x,a.y-k.y)>(roam?620:220)){a.x=tx;a.y=ty;}
+  if(foe){
+   const aim=Math.atan2(foe.y-a.y,foe.x-a.x),melee=a.characterDef.role==="Melee",dist=Math.hypot(foe.x-a.x,foe.y-a.y);
+   a.aimAngle=aim;a.aimAt=performance.now();
+   if(a.fireCooldown<=0&&dist<(melee?140:520)){a.fireCooldown=1/(a.fireRate*s.attackSpeed*a.attackSpeedMultiplier*(k.stacks.k_arms?1.25:1));
+    const ab=a.ability,on=ab.activeTimer>0,flurry=on&&ab.id==="disciplinedStrike";let dmg=s.attackDamage;
+    if(on&&ab.id==="warWrath")dmg*=1.35+ab.getStacks("ww_pow")*.15;
+    if(flurry)dmg*=1+ab.getStacks("ds_dmg")*.2;
+    if(on&&ab.id==="shockHammer"){dmg*=2;ab.quake(g,a.x+Math.cos(aim)*60,a.y+Math.sin(aim)*60);}
+    g.projectilePool.spawn(a.x,a.y,Math.cos(aim)*(melee?360:540),Math.sin(aim)*(melee?360:540),dmg,false,{style:heroShot(a.characterDef.id),color:a.characterDef.accent,radius:melee?10:6,maxLife:melee?.4:1.1,pierceLeft:(melee?2:0)+(flurry?ab.getStacks("ds_prc")*2:0)});}
+   const ab=a.ability,was=ab.cooldownTimer<=0;
+   if(was&&(!roam||dist<220)&&!(ab.id==="undeadSummon"&&!ab.grave.length)){a.facingAngle=aim;const joy=g.joystick.vector;g.joystick.vector={x:0,y:0};const ok=ab.activate(a,g);g.joystick.vector=joy;
+    if(ok&&ab.id==="woundHeal")k.stats.hp=Math.min(k.stats.maxHp,k.stats.hp+k.stats.maxHp*.2);
+    if(ok&&ab.id==="holyDefense")k.invulnTimer=Math.max(k.invulnTimer,ab.activeTimer);}
+  }
+  g.updateGas(dt);
+ }finally{g.player=k;}
+ const shield=(x,y,r)=>Math.hypot(x-a.x,y-a.y)<r+a.radius+14;
+ for(const p of g.projectilePool.items)if(p.active&&p.isEnemy&&shield(p.x,p.y,p.radius)){p.active=false;stat(g,"blocks");g.checkAchievements();}
+ for(const h of g.boss?g.boss.hz:[])if(h.on&&h.type==="shot"&&shield(h.x,h.y,h.r)){h.on=false;stat(g,"blocks");g.checkAchievements();}
+ if(k.stacks.k_tithe)k.stats.hp=Math.min(k.stats.maxHp,k.stats.hp+k.stats.maxHp*.01/n*dt*k.stats.healPower);
+}
+
+const kill=G.onEnemyKilled;G.onEnemyKilled=function(e){const a=this.allies?.find(h=>h.ability.id==="undeadSummon");if(a&&this.player!==a&&!e.isBoss){const b=a.ability;b.grave.push({def:e.def,hp:e.maxHp,dmg:e.contactDamage});if(b.grave.length>b.raiseCap())b.grave.shift();}return kill.apply(this,arguments);};
+
+function spread(g){const k=g.player,l=g.allies;
+ for(let pass=0;pass<3;pass++)l.forEach((a,i)=>{
+  if(a.ability.id==="quickDash"&&a.ability.activeTimer>0)return;
+  for(const b of [k,...l.slice(i+1)]){const min=b===k?44:52;let dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);if(d>=min)continue;
+   if(d<.01){dx=Math.cos(i*2.4);dy=Math.sin(i*2.4);d=1;}
+   const push=(min-d)/(b===k?1:2)/d;a.x+=dx*push;a.y+=dy*push;if(b!==k){b.x-=dx*push;b.y-=dy*push;}}});}
+
+const bossUp=BossSystem.prototype.update;BossSystem.prototype.update=function(){if(!this.g.stop)return bossUp.apply(this,arguments);};
+
+// Time stop + update loop
+for(const C of [Enemy,Boss,XpOrb]){if(!Object.prototype.hasOwnProperty.call(C.prototype,"update"))continue;const u=C.prototype.update;C.prototype.update=function(){if(!game_?.stop)return u.apply(this,arguments);};}
+var game_=null;
+const start=G.startNewRun;G.startNewRun=function(){this.stop=0;this.held=[];this.allies=[];this.ally=null;start.apply(this,arguments);this.kingBase={...this.player.stats};};
+const up=G.updatePlaying;
+G.updatePlaying=function(dt){
+ game_=this;if(this.tutorialVisible)return up.call(this,dt);
+ const p=this.player;if(p.characterDef.id==="king")p.fireCooldown=1;
+ if(!(this.stop>0)){up.call(this,dt);for(const a of [...this.allies])if(this.player.hp>0){this.ally=a;runAlly(this,dt);}spread(this);return;}
+ const items=this.projectilePool.items,es=this.enemyPool.items;
+ const hold=()=>{for(const q of items)if(q.active){const c=Object.assign(new Projectile(),q);if(!c.isEnemy&&p.stacks.c_store)c.damage=c.base=c.damage*1.25;this.held.push(c);q.active=false;}};
+ hold();
+ const pos=es.map(e=>[e.x,e.y,e.bleed]);es.forEach(e=>e.bleed=0);
+ const rt=this.runTime,sp=this.spawnTimer;this.spawnTimer=1e9;this.updateGas=()=>{};
+ up.call(this,dt);
+ delete this.updateGas;this.runTime=rt;this.spawnTimer=sp;
+ es.forEach((e,i)=>{if(pos[i]){[e.x,e.y]=pos[i];e.bleed=pos[i][2];}});
+ hold();
+ for(const a of [...this.allies])this.ally=a,runAlly(this,dt),hold();spread(this);
+ this.stop=Math.max(0,this.stop-dt);
+ if(!this.stop){for(const c of this.held){const q=items.find(q=>!q.active);if(!q)break;Object.assign(q,c);if(!c.isEnemy){stat(this,"frozen");if(p.stacks.c_loan)p.stats.mana=Math.min(p.stats.maxMana,p.stats.mana+.5);}}
+  this.held=[];if(p.stacks.c_lag)es.forEach(e=>{if(e.active)e.slowTimer=3;});this.checkAchievements();}
+};
+const pr=P.render;P.render=function(c,seed){const g=game_;
+ if(g&&this===g.player){for(const q of g.held||[])q.render(c);for(const h of g.allies||[]){for(const q of h.ability.clouds||[]){c.fillStyle=`rgba(92,170,70,${.3*Math.min(1,q.t)})`;c.beginPath();c.arc(q.x,q.y,26+(3-q.t)*4,0,7);c.fill();}h.ability.drawVines(c);h.ability.renderWorld(c,h,seed);pr.call(Object.assign(h,{invulnTimer:0}),c,seed);h.invulnTimer=1e9;}}
+ pr.call(this,c,seed);};
+}
+</script>
+<script>
+/* ===== SIX SUPPORT COMPANIONS ===== */
+{
+const NEW=[["cloverSprite","Clover Sprite",650,"Support","Heals you every 6s. Heal Power applies.","#2f7d32","#e3f4df"],
+["manaMoth","Mana Moth",600,"Support","Restores Mana every 6s, sometimes on nearby kills.","#3d6fa8","#e4eefa"],
+["coinGremlin","Coin Gremlin",1000,"Economy","+12% kill gold, snatched bonus gold, +5% boss gold.","#8a6210","#faf0cf"],
+["hexToad","Hex Toad",1100,"Debuff","Spits hex puddles that slow and poison foes.","#6f3c80","#efe5f5"],
+["warDrummer","War Drummer",1300,"Buffer","Every 10s: brief attack speed and ability damage.","#a5432a","#f8e6df"],
+["purifyBell","Purifying Bell",1500,"Cleanse","Every 10s: clears your debuffs, brief immunity.","#7a5812","#f8efd6"]];
+for(const [id,name,price,role,desc,accent,fill] of NEW)COMPANIONS.push({id,name,price,role,desc,accent,fill});
+COMPANIONS.sort((a,b)=>a.price-b.price);
+const IDS=new Set(NEW.map(n=>n[0])),wrap=(o,k,f)=>{const old=o[k];o[k]=function(...a){return f.call(this,old,...a);};};
+const C=Companion.prototype,G=Game.prototype;
+
+const art=drawCompanionSprite;
+drawCompanionSprite=function(ctx,id,x,y,r,angle=0,bob=0,seed=300){
+ if(!IDS.has(id))return art.apply(this,arguments);
+ const {P,E,L,both,eyes,shadow}=sketchKit(ctx,r,seed,null),f=Math.sin(bob*2)*.18;
+ ctx.save();ctx.translate(x,y);shadow();ctx.translate(0,bob);ctx.rotate(angle);
+ if(id==="cloverSprite"){
+  E(0,0,1.25,1.25,"rgba(150,230,130,.22)",.6);L(-.3,0,-1.2,f,3,"#2f6b2c");
+  for(let i=0;i<4;i++){const a=.785+i*1.571;E(Math.cos(a)*.55,Math.sin(a)*.55,.46,.46,"#6fbf5a");L(0,0,Math.cos(a)*.75,Math.sin(a)*.75,1,"#2f6b2c");}
+  E(.15,0,.4,.4,"#d8f5b8");eyes(.34,.15);
+ }else if(id==="manaMoth"){
+  both(s=>{P([[.15,s*.15],[.55,s*(1.3+f)],[-.3,s*(1.15+f)],[-.2,s*.2]],"#d5ecff",1.3);P([[-.2,s*.15],[-.5,s*(1-f)],[-1,s*(.75-f)]],"#b9d8fa",1.3);L(.5,s*.1,1.05,s*.45,1.3);});
+  E(-.15,0,.65,.24,"#8fb8e8");E(.45,0,.25,.25,"#e9f6ff");P([[-.15,-.18],[.1,0],[-.15,.18],[-.4,0]],"#fff",1);eyes(.55,.11,"#1d5785");
+ }else if(id==="coinGremlin"){
+  E(-.6,-.45,.48,.45,"#b8863b",2);E(-.6,-.45,.17,.17,"#f2c94c",1);
+  both(s=>{E(s*f,s*.4,.27,.18,"#4a382b");P([[.2,s*.35],[-.25,s*1.15],[.45,s*.4]],"#7fae52");});
+  E(-.05,0,.4,.5,"#8a5a38");E(.25,0,.44,.44,"#8fbf5f");eyes(.45,.17,"#f2c94c");L(.52,-.15,.52,.15,1.5);
+  L(0,.65,1.05,.8,3,"#5c3c24");P([[1,.6],[1.45,.65],[1.55,.85],[1,1]],"#c5ccd2",1.3);
+ }else if(id==="hexToad"){
+  both(s=>{E(-.55,s*.7,.42,.26,"#3f4a2c");E(.45,s*.65,.25,.18,"#3f4a2c");});
+  E(-.1,0,.85,.7,"#56603a",2.2);[[-.55,-.25],[-.2,.35],[.05,-.35],[-.6,.25]].forEach(([u,v])=>E(u,v,.13,.13,"#b06ad0",1));
+  E(.55,0,.42,.48,"#667246");both(s=>E(.65,s*.33,.19,.19,"#8a9a58"));eyes(.72,.33,"#e0a8ff");E(1+f*.4,0,.14,.14,"#c58be8",1);
+ }else if(id==="warDrummer"){
+  E(0,0,1.3+f,1.3+f,null,.8);
+  both(s=>{P([[-.1,s*.3],[-.65,s*.85],[-.45,s*.25]],"#8c2d27");L(0,s*.5,.85,s*(.35+f),2.5,"#c9a26a");E(.9,s*(.35+f),.11,.11,"#f2ede4",1);});
+  E(-.3,0,.45,.45,"#c4553b");eyes(-.1,.18,"#f2c94c");E(.6,0,.45,.5,"#d9b37a",2.2);E(.6,0,.28,.32,"#f4e6c4",1.2);
+ }else{
+  E(0,0,1.25+f,1.25+f,null,.7);L(-.8,0,-1.4,f*2,2.5,"#a52a22");E(-1.45,f*2,.18,.14,"#a52a22",1);
+  E(0,0,.85,.85,"#d9a726",2.4);E(0,0,.62,.62,"#f2c94c",1.2);E(0,0,.25,.25,"#a87b12",1.4);L(-.85,0,-.4,0,4,"#7a5812");
+ }
+ ctx.restore();
+};
+
+wrap(C,"reset",function(o,...a){o.apply(this,a);this.cdT=3;this.kills=0;this.need=10+(Math.random()*6|0);this.combat=0;this.greed=0;this.pud=Array.from({length:4},()=>({t:0,x:0,y:0}));});
+const lvl=(g,id)=>g.saveManager.getCompanionLevel(id)-1;
+const gold=(g,n)=>{g.runGold+=n;g.saveManager.data.stats.totalGoldEarned+=n;}; // same path as kill gold
+function snatch(c,g){
+ const p=c.owner,up=lvl(g,c.id);
+ const n=Math.max(1,Math.round((4+Math.floor(p.stats.level/5))*companionLevelMultiplier(up+1)));
+ gold(g,n);g.dmgNumbers.spawn(p.x,p.y-34,n,"#f2c94c",false,"GOLD +");g.particles.spawnStar(p.x,p.y-22,11,"#f2c94c",.3);g.audio.playCompanion("coin");
+ c.kills=0;c.combat=0;c.need=10+(Math.random()*6|0);
+}
+
+wrap(C,"update",function(o,dt,p,g){
+ if(!IDS.has(this.id))return o.call(this,dt,p,g);
+ this.owner=p;this.bobPhase+=dt*5;this.cdT-=dt;if(p.drumT>0)p.drumT-=dt;if(p.immuneT>0)p.immuneT-=dt;
+ const id=this.id,up=lvl(g,id),pw=companionLevelMultiplier(up+1),cd=1-up*.05,st=p.stats,a=this.bobPhase*.3,k=Math.min(1,dt*5);
+ const tx=p.x+Math.cos(a)*46,ty=p.y+Math.sin(a)*34-10,mx=tx-this.x,my=ty-this.y;
+ this.x+=mx*k;this.y+=my*k;if(Math.hypot(mx,my)>2)this.angle=turnToward(this.angle,Math.atan2(my,mx),8,dt);
+ const ring=(col,r)=>g.particles.spawnRing(p.x,p.y,12,r,col,.45,2.4);
+ if(id==="cloverSprite"&&this.cdT<=0&&st.hp>0&&st.hp<st.maxHp){
+  this.cdT=6*cd;const h=Math.min(st.maxHp-st.hp,(8+st.maxHp*.03)*pw*st.healPower);st.hp+=h;
+  g.dmgNumbers.spawn(p.x,p.y,h,"#52d17a",false,"+");ring("#2d8a4e",48);g.audio.playCompanion("clover");
+ }else if(id==="manaMoth"&&this.cdT<=0&&st.mana<st.maxMana){
+  this.cdT=6*cd;st.mana=Math.min(st.maxMana,st.mana+(6+st.level*.4)*pw);ring("#4874b5",42);g.audio.playCompanion("moth");
+ }else if(id==="coinGremlin"){
+  if(g.findNearestEnemy(400))this.combat+=dt;
+  if(this.combat>=9*cd)snatch(this,g);
+ }else if(id==="hexToad"){
+  if(this.cdT<=0){
+   let best=null,most=0;const es=g.enemyPool.items.filter(e=>e.active&&Math.hypot(e.x-p.x,e.y-p.y)<380);
+   for(const e of es){let n=0;for(const q of es)if(Math.hypot(q.x-e.x,q.y-e.y)<80)n++;if(n>most){most=n;best=e;}}
+   const z=this.pud.find(z=>z.t<=0);
+   if(best&&z){this.cdT=7*cd;z.t=3;z.x=best.x;z.y=best.y;g.particles.spawnLine(this.x,this.y,z.x,z.y,"#8f4fb0",.2,4);g.audio.playCompanion("toad");}
+  }
+  const dps=(6+st.level+st.abilityDamage*.1)*pw;
+  for(const z of this.pud){if(z.t<=0)continue;z.t-=dt;
+   for(const e of g.enemyPool.items)if(e.active&&Math.hypot(e.x-z.x,e.y-z.y)<75+e.radius){
+    e.poisonDps=e.poisonTimer>0?Math.max(e.poisonDps||12,dps):dps;e.poisonTimer=Math.max(e.poisonTimer,.6);e.slowTimer=Math.max(e.slowTimer,.6);}}
+ }else if(id==="warDrummer"&&this.cdT<=0&&g.findNearestEnemy(500)){
+  this.cdT=10*cd;p.drumT=3.5;p.drumAS=.15+up*.008;p.drumAD=.10+up*.008;ring("#a5432a",90);g.audio.playCompanion("drum");
+ }else if(id==="purifyBell"&&this.cdT<=0){
+  this.cdT=10*cd;p.immuneT=1.75+up*.03;p.slowTimer=0;if(g.boss)g.boss.dot=g.boss.stun=0;ring("#d9a726",70);g.audio.playCompanion("bell");
+ }
+});
+
+wrap(C,"render",function(o,c,boil){
+ const p=this.owner;
+ for(const z of this.pud||[])if(z.t>0){c.save();c.globalAlpha=Math.min(1,z.t);SketchDrawer.circle(c,z.x,z.y,75,{seed:41+boil,wobble:6,strokeWidth:2,color:"#6f3c80",fill:"rgba(125,70,160,.2)"});
+  for(let i=0;i<5;i++)SketchDrawer.circle(c,z.x+Math.cos(i*2.4)*(18+i*9),z.y+Math.sin(i*2.4)*(18+i*9),4+Math.sin(z.t*6+i)*2,{seed:i,strokeWidth:1.3,color:"#3d6b35"});c.restore();}
+ if(p&&IDS.has(this.id)){
+  if(p.drumT>0){SketchDrawer.circle(c,p.x,p.y,p.radius+13,{seed:43+boil,wobble:3,color:"#a5432a"});SketchDrawer.text(c,"♪ DRUM",p.x,p.y-p.radius-20,11,"#a5432a");}
+  if(p.immuneT>0)SketchDrawer.circle(c,p.x,p.y,p.radius+16,{seed:44+boil,color:"#d9a726"});
+ }
+ return o.call(this,c,boil);
+});
+
+wrap(Player.prototype,"applySlow",function(o,d){if(!(this.immuneT>0))o.call(this,d);});
+wrap(BossSystem.prototype,"update",function(o,dt){o.call(this,dt);if(this.g.player.immuneT>0)this.dot=this.stun=0;});
+// Drum: ability damage is added only for the duration of the call, so it never sticks
+const boosted=(p,fn)=>{const b=p.drumT>0?p.stats.abilityDamage*p.drumAD:0;p.stats.abilityDamage+=b;try{return fn();}finally{p.stats.abilityDamage-=b;}};
+wrap(Ability.prototype,"update",function(o,dt,p,g){boosted(p,()=>o.call(this,dt,p,g));if(p.drumT>0)p.attackSpeedMultiplier*=1+p.drumAS;});
+wrap(Ability.prototype,"activate",function(o,p,g){return boosted(p,()=>o.call(this,p,g));});
+wrap(G,"updateGas",function(o,dt){return boosted(this.player,()=>o.call(this,dt));});
+wrap(G,"startNewRun",function(o,...a){this.player.drumT=this.player.immuneT=0;return o.apply(this,a);});
+
+wrap(G,"onEnemyKilled",function(o,e,...a){
+ const before=this.runGold,r=o.call(this,e,...a),c=this.companion,p=c.owner;
+ if(c.id==="coinGremlin"&&p){
+  c.greed+=(this.runGold-before)*.12;const n=Math.floor(c.greed);if(n){c.greed-=n;gold(this,n);}
+  if(++c.kills>=c.need)snatch(c,this);
+ }else if(c.id==="manaMoth"&&p&&Math.hypot(e.x-p.x,e.y-p.y)<220&&Math.random()<.08)p.stats.mana=Math.min(p.stats.maxMana,p.stats.mana+3);
+ return r;
+});
+wrap(BossSystem.prototype,"payout",function(o){
+ const g=this.g,before=g.runGold;o.call(this);
+ if(g.companion.id==="coinGremlin")gold(g,Math.round((g.runGold-before)*.05));
+});
+
+wrap(AudioManager.prototype,"playCompanion",function(o,kind){
+ const n={clover:[[523,0],[784,.08]],moth:[[1175,0],[1568,.05],[1976,.1]],coin:[[988,0],[1319,.06]],toad:[[150,0],[110,.1]],drum:[[90,0],[90,.16]],bell:[[880,0],[1318,0],[2217,0]]}[kind];
+ if(!n)return o.call(this,kind);
+ if(!this.ctx||this.muted)return;
+ const t=this.ctx.currentTime;
+ for(const [f,d] of n)this._tone(f,kind==="toad"?"square":kind==="coin"?"triangle":"sine",t+d,kind==="bell"?.6:.13,.13,null,kind==="drum"?45:null);
+});
+
+G.tapCompanion=function(x,y){
+ if(y<this.shopContentTop+50)return this.tapRoll(x,y);
+ const sm=this.saveManager,i=this.shopCompRects.findIndex(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y-this.shopScrollY&&y<=r.y-this.shopScrollY+r.h);
+ if(i<0)return;
+ const c=COMPANIONS[i],r=this.shopCompRects[i],say=(m,s)=>{this.audio.playUi(s);this.showShopFeedback(m);};
+ if(!sm.isCompanionUnlocked(c.id))this.showShopFeedback("Roll to collect fragments");
+ else if(y>=r.y-this.shopScrollY+r.h-34&&x>r.x+r.w/2){
+  if(sm.getCompanionLevel(c.id)>=10)this.showShopFeedback(`${c.name} is at Lv 10!`);
+  else sm.upgradeCompanion(c.id)?say(`${c.name} is now Lv ${sm.getCompanionLevel(c.id)}!`,"buy"):say("Not enough Gold!","error");
+ }else{sm.toggleEquipCompanion(c.id);say(sm.data.equippedCompanion===c.id?`Equipped ${c.name}!`:`Unequipped ${c.name}.`,"select");}
+};
+G.drawCompanions=function(ctx,boil){
+ const sm=this.saveManager,D=SketchDrawer,a=this.shopCompRects[0],z=this.shopCompRects[2],x=a.x-8,W=z.x+z.w+8-x,top=this.shopContentTop,H=this.shopContentBottom-top;
+ this.shopScrollY=Math.max(0,Math.min(this.getShopUpgradesMaxScroll(),this.shopScrollY));
+ D.rect(ctx,x,top,W,H,{seed:670,strokeWidth:2,fill:"#fbf7ef"});
+ ctx.save();ctx.beginPath();ctx.rect(x+3,top+50,W-6,H-53);ctx.clip();
+ COMPANIONS.forEach((c,i)=>{
+  const b=this.shopCompRects[i],y=b.y-this.shopScrollY,own=sm.isCompanionUnlocked(c.id),eq=sm.data.equippedCompanion===c.id;
+  if(y>top+H||y+b.h<top)return;
+  D.rect(ctx,b.x,y,b.w,b.h,{seed:680+i*17+boil,strokeWidth:eq?2.8:1.8,color:eq?c.accent:"#23201c",fill:eq?c.fill:own?"#edf5eb":"#fffdf8"});
+  drawCompanionSprite(ctx,c.id,b.x+24,y+22,11,0,Math.sin(this.elapsed*3+i)*1.4,700+i*11);
+  D.text(ctx,c.name,b.x+48,y+15,Math.min(13,(b.w-54)/9),"#23201c","left");
+  D.text(ctx,own?`Owned, ${c.role}, Lv ${sm.getCompanionLevel(c.id)}`:`Locked, ${sm.data.fragments[c.id]||0}/${GACHA.need} fragments`,b.x+48,y+31,10.5,c.accent,"left","middle",false);
+  D.wrapText(ctx,c.desc,b.x+9,y+49,b.w-18,13,11,"#23201c","left",false,4);
+  const by=y+b.h-30,btn=(bx,bw,label,on)=>{D.rect(ctx,bx,by,bw,24,{seed:710+i,strokeWidth:1.5,fill:on?"#f7e5a8":"#e8e2d5"});D.text(ctx,label,bx+bw/2,by+12,11,"#23201c");};
+  if(own){const bw=b.w/2-9,lv=sm.getCompanionLevel(c.id),cost=sm.getCompanionCost(c.id);
+   btn(b.x+6,bw,eq?"EQUIPPED ✓":"EQUIP",!eq);btn(b.x+b.w/2+3,bw,lv>=10?"MAX":`▲ ${cost}G`,lv<10&&sm.data.gold>=cost);
+  }else{ctx.fillStyle="#d8d0c0";ctx.fillRect(b.x+10,by+8,b.w-20,9);ctx.fillStyle=c.accent;ctx.fillRect(b.x+10,by+8,(b.w-20)*Math.min(1,(sm.data.fragments[c.id]||0)/GACHA.need),9);}
+ });
+ ctx.restore();
+ this.drawRollBar(ctx,x,top,W,boil);
+};
+}
+</script>
+<script>
+/* ===== DIAMONDS, GACHA, FREE BONUS ===== */
+const GACHA={one:50,six:250,sixRolls:6,need:10,dupeGold:30,build:1.8,adReward:10,adSeconds:5,adCooldown:20000};
+{
+const G=Game.prototype,D=SketchDrawer;
+const wrap=(k,f)=>{const o=G[k];G[k]=function(...a){return f.call(this,o,...a);};};
+const inside=(b,p)=>b&&p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h;
+const gem=(c,x,y,r)=>D.poly(c,[[x-r,y-r*.3],[x-r*.5,y-r],[x+r*.5,y-r],[x+r,y-r*.3],[x,y+r]],{seed:77,wobble:.5,strokeWidth:1.6,fill:"#8fd8f5",color:"#1d5785"});
+const btn=(c,b,label,on=true,seed=50)=>{D.rect(c,b.x,b.y,b.w,b.h,{seed,strokeWidth:1.8,fill:on?"#fffdf8":"#d5cfc2"});D.text(c,label,b.x+b.w/2,b.y+b.h/2,Math.min(13,b.w/(label.length*.65)),"#23201c");};
+const count=(c,g,x,y)=>{D.rect(c,x,y,94,30,{seed:78,fill:"#e8f5fb",color:"#1d5785"});gem(c,x+17,y+15,8);D.text(c,`${g.saveManager.data.diamonds}`,x+32,y+16,14,"#123a57","left");};
+const SFX={start:[[220,0],[330,.1],[440,.2]],tick:[[900,0]],reveal:[[523,0],[784,.07]],unlock:[[523,0],[659,.1],[784,.2],[1046,.3]],dupe:[[988,0],[740,.08]],ad:[[660,0],[880,.1],[1320,.2]],poor:[[160,0],[120,.1]]};
+const sfx=(g,k)=>{const a=g.audio;if(!a.ctx||a.muted)return;for(const [f,d] of SFX[k])a._tone(f,k==="poor"?"sawtooth":"triangle",a.ctx.currentTime+d,k==="tick"?.04:.14,.16);};
+const rollBtns=(x,top,W)=>{const w=Math.min(170,(W-130)/2);return{one:{x:x+W-w*2-16,y:top+8,w,h:36},six:{x:x+W-w-8,y:top+8,w,h:36}};};
+G.drawRollBar=function(c,x,top,W,boil){
+ const b=rollBtns(x,top,W),n=this.saveManager.data.diamonds;count(c,this,x+10,top+11);
+ btn(c,b.one,`ROLL 1 (${GACHA.one} 💎)`,n>=GACHA.one,51+boil);btn(c,b.six,`ROLL ${GACHA.sixRolls} (${GACHA.six} 💎)`,n>=GACHA.six,52+boil);
+};
+// results are saved before the animation, so closing the app loses nothing
+function roll(g,cost,n){
+ const sm=g.saveManager,d=sm.data;
+ if(d.diamonds<cost){sfx(g,"poor");return g.showShopFeedback("Not enough Diamonds");}
+ d.diamonds-=cost;
+ const res=Array.from({length:n},()=>{
+  const c=COMPANIONS[Math.random()*COMPANIONS.length|0];
+  if(sm.isCompanionUnlocked(c.id)){d.gold+=GACHA.dupeGold;d.stats.totalGoldEarned+=GACHA.dupeGold;return{c,note:`Duplicate -> +${GACHA.dupeGold} Gold`,k:"dupe"};}
+  const f=d.fragments[c.id]=(d.fragments[c.id]||0)+1;
+  if(f>=GACHA.need){d.unlockedCompanions.push(c.id);return{c,note:"UNLOCKED!",k:"unlock"};}
+  return{c,note:`+1 Fragment ${f}/${GACHA.need}`,k:"reveal"};
+ });
+ sm.save();g.checkAchievements();g.modal={type:"gacha",t:0,res,shown:0,tick:0};sfx(g,"start");
+}
+G.tapRoll=function(x,y){
+ const r=this.shopCompRects,b=rollBtns(r[0].x-8,this.shopContentTop,r[2].x+r[2].w+16-r[0].x),p={x,y};
+ if(inside(b.one,p))roll(this,GACHA.one,1);else if(inside(b.six,p))roll(this,GACHA.six,GACHA.sixRolls);
+};
+const adBtn=g=>({x:Math.max(20,g.safeInsets.left+16),y:Math.max(20,g.safeInsets.top+16)+78,w:158,h:36});
+const cancelBtn=g=>({x:g.width/2-60,y:g.height*.72,w:120,h:40});
+const wait=g=>Math.max(0,Math.min(GACHA.adCooldown,g.saveManager.data.adAt+GACHA.adCooldown-Date.now()));
+const menuFree=g=>g.stateMachine.current===GameStates.MENU&&!g.tutorialVisible&&!g.quitOverlayVisible&&!g.settingsOpen&&!g.bookOpen;
+function tap(g,p){
+ const m=g.modal;
+ if(m.type==="ad"){if(inside(cancelBtn(g),p))g.modal=null;return;}
+ if(m.t<.5)return;
+ if(m.t<GACHA.build)m.t=GACHA.build;
+ else if(m.shown<m.res.length)m.t=GACHA.build+m.res.length*.3;
+ else g.modal=null;
+}
+wrap("start",function(o,...a){
+ let held=false; // registered first, so an open overlay takes all input
+ window.addEventListener("pointerdown",e=>{
+  if(e.target!==this.canvas)return;
+  const p=this.getCanvasPoint(e);held=false;
+  if(this.modal)tap(this,p);
+  else if(menuFree(this)&&inside(adBtn(this),p)){
+   this.audio.unlock();
+   if(wait(this))sfx(this,"poor");
+   else{this.saveManager.data.adAt=Date.now();this.saveManager.save();this.modal={type:"ad",t:0};}
+  }else return;
+  held=true;e.preventDefault();e.stopImmediatePropagation();
+ },true);
+ window.addEventListener("pointerup",e=>{if(held){held=false;this.audio.unlock();e.stopImmediatePropagation();}},true);
+ return o.apply(this,a);
+});
+wrap("update",function(o,dt){
+ o.call(this,dt);
+ const m=this.modal;if(!m)return;m.t+=dt;
+ if(m.type==="ad"){
+  if(m.t>=GACHA.adSeconds){this.modal=null;this.saveManager.data.diamonds+=GACHA.adReward;this.saveManager.save();sfx(this,"ad");
+   this.toastQueue.push({name:`+${GACHA.adReward} Diamonds`,tier:"FREE BONUS",color:"#1d5785",bg:"#e8f5fb",border:"#1d5785",reward:0});}
+ }else if(m.t<GACHA.build){if((m.tick-=dt)<=0){m.tick=.25-m.t*.1;sfx(this,"tick");}}
+ else{const n=Math.min(m.res.length,1+Math.floor((m.t-GACHA.build)/.3));if(n>m.shown){const got=m.res.slice(m.shown,n);m.shown=n;sfx(this,got.some(r=>r.k==="unlock")?"unlock":got[got.length-1].k);}}
+});
+wrap("render",function(o,boil){
+ o.call(this,boil);
+ const c=this.ctx,W=this.width,H=this.height,s=this.stateMachine.current;
+ if(s===GameStates.SHOP&&this.shopTab!=="achievements")count(c,this,Math.max(16,this.safeInsets.left+12),Math.max(12,this.safeInsets.top+10));
+ if(menuFree(this)){const x=Math.max(20,this.safeInsets.left+16);count(c,this,x,Math.max(20,this.safeInsets.top+16)+40);
+  const w=Math.ceil(wait(this)/1000);btn(c,adBtn(this),w?`BONUS IN ${w}s`:`FREE +${GACHA.adReward} 💎`,!w,53+boil);}
+ const m=this.modal;if(!m)return;
+ c.fillStyle="rgba(35,32,28,.85)";c.fillRect(0,0,W,H);
+ if(m.type==="ad"){D.text(c,"GATHERING DIAMONDS",W/2,H*.3,24,"#fffdf8");D.text(c,`Reward in ${Math.ceil(GACHA.adSeconds-m.t)}s`,W/2,H*.48,18,"#fffdf8");btn(c,cancelBtn(this),"CANCEL");return;}
+ if(m.t<GACHA.build){
+  const sh=m.t*4,x=W/2+Math.sin(m.t*55)*sh,y=H/2+Math.cos(m.t*47)*sh,r=Math.min(W,H)*.22;
+  for(const q of [1,.7])D.circle(c,x,y,r*q,{seed:60+boil,wobble:4,strokeWidth:3,color:"#b892ff",fill:"rgba(140,90,220,.15)"});
+  for(let i=0;i<10;i++){const a=m.t*3*(i%2?1:-1)+i*.628,d=r*(1.6-(m.t*1.3+i*.17)%1);D.line(c,x+Math.cos(a)*d,y+Math.sin(a)*d,x+Math.cos(a)*(d+9),y+Math.sin(a)*(d+9),i,1,2.5,"#f2c94c");D.text(c,"✶",x+Math.cos(a)*r*.85,y+Math.sin(a)*r*.85,13,"#e6d8ff");}
+  return;
+ }
+ const n=m.res.length,cols=n>1?3:1,w=Math.min(200,(W-60)/3),h=Math.min(128,(H-80)/2),rows=Math.ceil(n/cols);
+ for(let i=0;i<m.shown;i++){
+  const {c:comp,note,k}=m.res[i],x=W/2+((i%cols)-(cols-1)/2)*(w+10),y=H/2-14+(Math.floor(i/cols)-(rows-1)/2)*(h+10),age=Math.max(0,m.t-GACHA.build-i*.3),z=1+Math.max(0,.25-age)*2;
+  c.save();c.translate(x,y);c.scale(z,z);c.rotate(Math.sin(age*18)*.08*Math.max(0,1-age*2));
+  D.rect(c,-w/2,-h/2,w,h,{seed:90+i,strokeWidth:k==="unlock"?4:2,color:k==="unlock"?"#d99b26":"#23201c",fill:comp.fill});
+  drawCompanionSprite(c,comp.id,0,-h*.18,Math.min(20,h*.17),-Math.PI/2,0,95+i);
+  D.text(c,comp.name,0,h*.18,13);D.text(c,note,0,h*.35,Math.min(12,w/(note.length*.65)),k==="dupe"?"#7a5812":"#245c38");c.restore();
+ }
+ if(m.shown===n)D.text(c,"Tap to continue",W/2,H-20,14,"#fffdf8");
+});
+}
+</script>
 </body>
 </html>

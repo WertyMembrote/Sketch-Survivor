@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
         setTheme(R.style.AppTheme);
         super.onCreate(state);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        com.google.android.gms.ads.MobileAds.initialize(this, status -> runOnUiThread(this::loadAd));
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -139,6 +140,36 @@ public class MainActivity extends Activity {
         web.loadUrl("https://" + HOST + "/assets/www/index.html");
     }
 
+    private com.google.android.gms.ads.interstitial.InterstitialAd ad;
+    private boolean adLoading;
+
+    private void loadAd() {
+        if (adLoading || ad != null || isDestroyed()) return;
+        adLoading = true;
+        com.google.android.gms.ads.interstitial.InterstitialAd.load(this, "ca-app-pub-3940256099942544/1033173712",
+            new com.google.android.gms.ads.AdRequest.Builder().build(),
+            new com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback() {
+                @Override
+                public void onAdLoaded(com.google.android.gms.ads.interstitial.InterstitialAd loaded) {
+                    ad = loaded; adLoading = false;
+                }
+                @Override
+                public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) { adLoading = false; }
+            });
+    }
+
+    private void showAd() {
+        if (ad == null) { loadAd(); return; }
+        ad.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
+            @Override
+            public void onAdDismissedFullScreenContent() { loadAd(); }
+            @Override
+            public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError e) { loadAd(); }
+        });
+        ad.show(this);
+        ad = null;
+    }
+
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 
     private void toast(final String m) {
@@ -146,6 +177,8 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void showInterstitialAd() { runOnUiThread(() -> showAd()); }
         @JavascriptInterface
         public void exitApp() { runOnUiThread(() -> finishAndRemoveTask()); }
         @JavascriptInterface
