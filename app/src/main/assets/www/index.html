@@ -1393,7 +1393,7 @@
          * 2B. PERSISTENCE (Versioned localStorage SaveManager with migration)
          * ============================================================================
          */
-        const TEST_MODE = true; // set to false for normal play
+        const TEST_MODE = false; // set to false for normal play
         // test mode uses its own save slot, so your real progress is left alone
         const SAVE_KEY = TEST_MODE ? "sketch_survivor_test_v1" : "sketch_survivor_save_v1";
         const SAVE_VERSION = 3;
@@ -3218,8 +3218,8 @@
                     this.achScrollY = 0;
                 }, { seed: 720 + idx }));
 
-                this.goPlayAgainBtn = new SketchButton("PLAY AGAIN", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.CHAR_SELECT); }, { seed: 801, fillColor: "#dcead9", hoverFill: "#c4dec0" });
-                this.goMenuBtn = new SketchButton("MAIN MENU", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 802 });
+                this.goPlayAgainBtn = new SketchButton("PLAY AGAIN", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.CHAR_SELECT); this.runEndAd?.(); }, { seed: 801, fillColor: "#dcead9", hoverFill: "#c4dec0" });
+                this.goMenuBtn = new SketchButton("MAIN MENU", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); this.runEndAd?.(); }, { seed: 802 });
                 this.backBtn = new SketchButton("MENU", () => { this.audio.playUi("click"); this.paused = true; this.joystick.reset(); }, { seed: 404 });
                 this.resumeBtn = new SketchButton("RESUME", () => { this.audio.playUi("click"); this.paused = false; }, { seed: 405 });
                 this.quitRunBtn = new SketchButton("QUIT", () => { this.audio.playUi("click"); this.stateMachine.transition(GameStates.MENU); }, { seed: 406 });
@@ -5974,10 +5974,18 @@ G.tapRoll=function(x,y){
 const adBtn=g=>({x:Math.max(20,g.safeInsets.left+16),y:Math.max(20,g.safeInsets.top+16)+78,w:158,h:36});
 const cancelBtn=g=>({x:g.width/2-60,y:g.height*.72,w:120,h:40});
 const wait=g=>Math.max(0,Math.min(GACHA.adCooldown,g.saveManager.data.adAt+GACHA.adCooldown-Date.now()));
+// Real ads exist only inside an APK built with ads on; elsewhere the free timer bonus is used.
+const bridge=()=>typeof window.AndroidBridge?.showRewardedAd==="function"?window.AndroidBridge:null;
+const privacyBtn=g=>bridge()?.adPrivacyRequired()?{...adBtn(g),y:adBtn(g).y+44,h:30}:null;
+const toast=(g,name,tier)=>g.toastQueue.push({name,tier,color:"#1d5785",bg:"#e8f5fb",border:"#1d5785",reward:0});
+const give=(g,n)=>{g.saveManager.data.diamonds+=GACHA.adReward*n;g.saveManager.data.adAt=Date.now();g.saveManager.save();sfx(g,"ad");toast(g,`+${GACHA.adReward*n} Diamonds`,"AD REWARD");};
+const claim=g=>{const n=bridge()?.claimAdRewards()||0;if(n>0)give(g,n);};
+let runsEnded=0;
+G.runEndAd=function(){if(++runsEnded%2===0)bridge()?.showInterstitialAd();};
 const menuFree=g=>g.stateMachine.current===GameStates.MENU&&!g.tutorialVisible&&!g.quitOverlayVisible&&!g.settingsOpen&&!g.bookOpen;
 function tap(g,p){
  const m=g.modal;
- if(m.type==="ad"){if(inside(cancelBtn(g),p))g.modal=null;return;}
+ if(m.type==="ad"){if(!m.native&&inside(cancelBtn(g),p))g.modal=null;return;}
  if(m.t<.5)return;
  if(m.t<GACHA.build)m.t=GACHA.build;
  else if(m.shown<m.res.length)m.t=GACHA.build+m.res.length*.3;
@@ -5992,18 +6000,31 @@ wrap("start",function(o,...a){
   else if(menuFree(this)&&inside(adBtn(this),p)){
    this.audio.unlock();
    if(wait(this))sfx(this,"poor");
+   else if(bridge()){this.modal={type:"ad",t:0,native:true};bridge().showRewardedAd();}
    else{this.saveManager.data.adAt=Date.now();this.saveManager.save();this.modal={type:"ad",t:0};}
+  }else if(menuFree(this)&&inside(privacyBtn(this),p)){bridge().showAdPrivacy();
   }else return;
   held=true;e.preventDefault();e.stopImmediatePropagation();
  },true);
  window.addEventListener("pointerup",e=>{if(held){held=false;this.audio.unlock();e.stopImmediatePropagation();}},true);
- return o.apply(this,a);
+ window.addEventListener("h2a-ad",e=>{
+  const {type,event}=e.detail,m=this.modal;
+  if(event==="shown"){if(m?.native)m.shown=true;this.audio.ctx?.suspend().catch(()=>{});return;}
+  if(event==="reward")return claim(this);
+  if(m?.native)this.modal=null;
+  if(event==="unavailable"&&type==="rewarded")toast(this,"No ad available, try again soon","AD");
+  this.audio.unlock();
+ });
+ const r=o.apply(this,a);
+ claim(this); // reward earned just before the app was closed
+ return r;
 });
 wrap("update",function(o,dt){
  o.call(this,dt);
  const m=this.modal;if(!m)return;m.t+=dt;
  if(m.type==="ad"){
-  if(m.t>=GACHA.adSeconds){this.modal=null;this.saveManager.data.diamonds+=GACHA.adReward;this.saveManager.save();sfx(this,"ad");
+  if(m.native){if(!m.shown&&m.t>8){this.modal=null;toast(this,"Ad did not open, try again","AD");}}
+  else if(m.t>=GACHA.adSeconds){this.modal=null;this.saveManager.data.diamonds+=GACHA.adReward;this.saveManager.save();sfx(this,"ad");
    this.toastQueue.push({name:`+${GACHA.adReward} Diamonds`,tier:"FREE BONUS",color:"#1d5785",bg:"#e8f5fb",border:"#1d5785",reward:0});}
  }else if(m.t<GACHA.build){if((m.tick-=dt)<=0){m.tick=.25-m.t*.1;sfx(this,"tick");}}
  else{const n=Math.min(m.res.length,1+Math.floor((m.t-GACHA.build)/.3));if(n>m.shown){const got=m.res.slice(m.shown,n);m.shown=n;sfx(this,got.some(r=>r.k==="unlock")?"unlock":got[got.length-1].k);}}
@@ -6013,9 +6034,11 @@ wrap("render",function(o,boil){
  const c=this.ctx,W=this.width,H=this.height,s=this.stateMachine.current;
  if(s===GameStates.SHOP&&this.shopTab!=="achievements")count(c,this,Math.max(16,this.safeInsets.left+12),Math.max(12,this.safeInsets.top+10));
  if(menuFree(this)){const x=Math.max(20,this.safeInsets.left+16);count(c,this,x,Math.max(20,this.safeInsets.top+16)+40);
-  const w=Math.ceil(wait(this)/1000);btn(c,adBtn(this),w?`BONUS IN ${w}s`:`FREE +${GACHA.adReward} 💎`,!w,53+boil);}
+  const w=Math.ceil(wait(this)/1000);btn(c,adBtn(this),w?`BONUS IN ${w}s`:bridge()?`▶ WATCH AD +${GACHA.adReward} 💎`:`FREE +${GACHA.adReward} 💎`,!w,53+boil);
+  const pb=privacyBtn(this);if(pb)btn(c,pb,"AD PRIVACY",true,54+boil);}
  const m=this.modal;if(!m)return;
  c.fillStyle="rgba(35,32,28,.85)";c.fillRect(0,0,W,H);
+ if(m.type==="ad"&&m.native){D.text(c,"LOADING AD…",W/2,H*.45,22,"#fffdf8");return;}
  if(m.type==="ad"){D.text(c,"GATHERING DIAMONDS",W/2,H*.3,24,"#fffdf8");D.text(c,`Reward in ${Math.ceil(GACHA.adSeconds-m.t)}s`,W/2,H*.48,18,"#fffdf8");btn(c,cancelBtn(this),"CANCEL");return;}
  if(m.t<GACHA.build){
   const sh=m.t*4,x=W/2+Math.sin(m.t*55)*sh,y=H/2+Math.cos(m.t*47)*sh,r=Math.min(W,H)*.22;
@@ -6036,4 +6059,4 @@ wrap("render",function(o,boil){
 }
 </script>
 </body>
-</html>
+</html

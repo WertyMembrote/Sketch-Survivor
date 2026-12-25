@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         setTheme(R.style.AppTheme);
         super.onCreate(state);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        com.google.android.gms.ads.MobileAds.initialize(this, status -> runOnUiThread(this::loadAd));
+        initAds();
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -140,34 +140,123 @@ public class MainActivity extends Activity {
         web.loadUrl("https://" + HOST + "/assets/www/index.html");
     }
 
-    private com.google.android.gms.ads.interstitial.InterstitialAd ad;
-    private boolean adLoading;
+    private com.google.android.gms.ads.interstitial.InterstitialAd inter;
+    private com.google.android.gms.ads.rewarded.RewardedAd rewarded;
+    private boolean interLoading, rewardedLoading, adsStarted, adShowing;
+    private volatile boolean privacyRequired;
+    private long interAt, rewardedAt, lastFullScreen;
+    private final long launchedAt = SystemClock.elapsedRealtime();
 
-    private void loadAd() {
-        if (adLoading || ad != null || isDestroyed()) return;
-        adLoading = true;
-        com.google.android.gms.ads.interstitial.InterstitialAd.load(this, "ca-app-pub-3940256099942544/1033173712",
-            new com.google.android.gms.ads.AdRequest.Builder().build(),
+    // Consent first (required in the EEA, UK and several US states), then the ad SDK.
+    private void initAds() {
+        final com.google.android.ump.ConsentInformation info = com.google.android.ump.UserMessagingPlatform.getConsentInformation(this);
+        info.requestConsentInfoUpdate(this, new com.google.android.ump.ConsentRequestParameters.Builder().build(),
+            () -> com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(this, error -> startAds(info)),
+            error -> startAds(info));
+        startAds(info);
+    }
+
+    private void startAds(com.google.android.ump.ConsentInformation info) {
+        privacyRequired = info.getPrivacyOptionsRequirementStatus()
+            == com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+        if (adsStarted || !info.canRequestAds() || isDestroyed()) return;
+        adsStarted = true;
+        com.google.android.gms.ads.MobileAds.setRequestConfiguration(com.google.android.gms.ads.MobileAds.getRequestConfiguration().toBuilder()
+            .setMaxAdContentRating("PG").build());
+        com.google.android.gms.ads.MobileAds.initialize(this, status -> runOnUiThread(() -> { loadInterstitial(); loadRewarded(); }));
+    }
+
+    private void showPrivacy() {
+        com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(this, error -> {
+            if (error != null) toast("Privacy options are unavailable right now");
+        });
+    }
+
+    // Loaded ads expire after an hour.
+    private boolean stale(long at) { return SystemClock.elapsedRealtime() - at > 55 * 60 * 1000; }
+
+    private void loadInterstitial() {
+        if (stale(interAt)) inter = null;
+        if (!adsStarted || interLoading || inter != null || isDestroyed()) return;
+        interLoading = true;
+        com.google.android.gms.ads.interstitial.InterstitialAd.load(this, "ca-app-pub-3940256099942544/1033173712", new com.google.android.gms.ads.AdRequest.Builder().build(),
             new com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback() {
                 @Override
-                public void onAdLoaded(com.google.android.gms.ads.interstitial.InterstitialAd loaded) {
-                    ad = loaded; adLoading = false;
+                public void onAdLoaded(com.google.android.gms.ads.interstitial.InterstitialAd a) {
+                    inter = a; interAt = SystemClock.elapsedRealtime(); interLoading = false;
                 }
                 @Override
-                public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) { adLoading = false; }
+                public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) { interLoading = false; }
             });
     }
 
-    private void showAd() {
-        if (ad == null) { loadAd(); return; }
-        ad.setFullScreenContentCallback(new com.google.android.gms.ads.FullScreenContentCallback() {
+    private void loadRewarded() {
+        if (stale(rewardedAt)) rewarded = null;
+        if (!adsStarted || rewardedLoading || rewarded != null || isDestroyed()) return;
+        rewardedLoading = true;
+        com.google.android.gms.ads.rewarded.RewardedAd.load(this, "ca-app-pub-3940256099942544/5224354917", new com.google.android.gms.ads.AdRequest.Builder().build(),
+            new com.google.android.gms.ads.rewarded.RewardedAdLoadCallback() {
+                @Override
+                public void onAdLoaded(com.google.android.gms.ads.rewarded.RewardedAd a) {
+                    rewarded = a; rewardedAt = SystemClock.elapsedRealtime(); rewardedLoading = false;
+                }
+                @Override
+                public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) { rewardedLoading = false; }
+            });
+    }
+
+    private void adEvent(String type, String event) {
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('h2a-ad',{detail:{type:'"
+            + type + "',event:'" + event + "'}}))", null);
+    }
+
+    private com.google.android.gms.ads.FullScreenContentCallback screen(final String type) {
+        return new com.google.android.gms.ads.FullScreenContentCallback() {
             @Override
-            public void onAdDismissedFullScreenContent() { loadAd(); }
+            public void onAdShowedFullScreenContent() { adEvent(type, "shown"); }
             @Override
-            public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError e) { loadAd(); }
+            public void onAdDismissedFullScreenContent() { finished("closed"); }
+            @Override
+            public void onAdFailedToShowFullScreenContent(com.google.android.gms.ads.AdError e) { finished("unavailable"); }
+            private void finished(String event) {
+                adShowing = false; lastFullScreen = SystemClock.elapsedRealtime();
+                adEvent(type, event); loadInterstitial(); loadRewarded();
+            }
+        };
+    }
+
+    private void showRewarded() {
+        if (adShowing) return;
+        loadRewarded();
+        if (rewarded == null) { adEvent("rewarded", "unavailable"); return; }
+        com.google.android.gms.ads.rewarded.RewardedAd a = rewarded;
+        rewarded = null; adShowing = true;
+        a.setFullScreenContentCallback(screen("rewarded"));
+        // Stored natively first, so the reward survives if the app is closed mid-ad.
+        a.show(this, item -> {
+            android.content.SharedPreferences p = getSharedPreferences("h2a_ads", MODE_PRIVATE);
+            p.edit().putInt("rewards", p.getInt("rewards", 0) + 1).commit();
+            adEvent("rewarded", "reward");
         });
-        ad.show(this);
-        ad = null;
+    }
+
+    private synchronized int claimRewards() {
+        android.content.SharedPreferences p = getSharedPreferences("h2a_ads", MODE_PRIVATE);
+        int n = p.getInt("rewards", 0);
+        if (n > 0) p.edit().remove("rewards").commit();
+        return n;
+    }
+
+    // Safety net: none in the first minute, at most one full-screen ad every 2.5 minutes.
+    private void showInterstitial() {
+        long now = SystemClock.elapsedRealtime();
+        loadInterstitial();
+        if (adShowing || inter == null || now - launchedAt < 60000
+            || (lastFullScreen > 0 && now - lastFullScreen < 150000)) return;
+        com.google.android.gms.ads.interstitial.InterstitialAd a = inter;
+        inter = null; adShowing = true;
+        a.setFullScreenContentCallback(screen("interstitial"));
+        a.show(this);
     }
 
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
@@ -178,7 +267,15 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         @JavascriptInterface
-        public void showInterstitialAd() { runOnUiThread(() -> showAd()); }
+        public void showRewardedAd() { runOnUiThread(() -> showRewarded()); }
+        @JavascriptInterface
+        public void showInterstitialAd() { runOnUiThread(() -> showInterstitial()); }
+        @JavascriptInterface
+        public int claimAdRewards() { return claimRewards(); }
+        @JavascriptInterface
+        public boolean adPrivacyRequired() { return privacyRequired; }
+        @JavascriptInterface
+        public void showAdPrivacy() { runOnUiThread(() -> showPrivacy()); }
         @JavascriptInterface
         public void exitApp() { runOnUiThread(() -> finishAndRemoveTask()); }
         @JavascriptInterface

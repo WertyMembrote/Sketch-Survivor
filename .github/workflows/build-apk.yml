@@ -40,7 +40,7 @@ jobs:
           gradle-version: '8.13'
           wrapper-validation-enabled: false
 
-      - name: Build Signed Debug APK
+      - name: Build APK (release when the signing key is set)
         run: |
           if [ -n "$KEYSTORE_FILE" ]; then T=release; gradle assembleRelease --no-daemon --stacktrace; else T=debug; gradle assembleDebug --no-daemon --stacktrace; fi
           echo "APK=app/build/outputs/apk/$T/app-$T.apk" >> "$GITHUB_ENV"
