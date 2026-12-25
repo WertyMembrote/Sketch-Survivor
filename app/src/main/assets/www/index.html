@@ -1393,7 +1393,7 @@
          * 2B. PERSISTENCE (Versioned localStorage SaveManager with migration)
          * ============================================================================
          */
-        const TEST_MODE = false; // set to false for normal play
+        const TEST_MODE = true; // set to false for normal play
         // test mode uses its own save slot, so your real progress is left alone
         const SAVE_KEY = TEST_MODE ? "sketch_survivor_test_v1" : "sketch_survivor_save_v1";
         const SAVE_VERSION = 3;
@@ -6059,4 +6059,4 @@ wrap("render",function(o,boil){
 }
 </script>
 </body>
-</html
+</html>
