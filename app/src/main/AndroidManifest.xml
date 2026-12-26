@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    android:versionCode="2"
+    android:versionCode="3"
     android:versionName="1.0.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
@@ -16,8 +16,6 @@
         android:usesCleartextTraffic="false"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/LaunchTheme">
-
-        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713" />
 
 
         <activity
