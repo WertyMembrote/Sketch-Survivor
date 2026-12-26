@@ -10,7 +10,7 @@ android {
         applicationId "com.jorous.sketchsurvivor"
         minSdk 24
         targetSdk 36
-        versionCode 3
+        versionCode 4
         versionName "1.0.0"
     }
 
@@ -46,4 +46,6 @@ android {
 dependencies {
     implementation 'androidx.webkit:webkit:1.11.0'
     implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.android.gms:play-services-ads:25.4.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }
