@@ -2750,6 +2750,25 @@
             }
         }
 
+/* PERF: cached projectile sprites */
+{ const paint = Projectile.prototype.render, cache = new Map();
+  Projectile.prototype.render = function(ctx) {
+    if (!this.active) return;
+    const v = this.seed < 500 ? 0 : 1, key = `${this.style}|${this.color}|${this.isEnemy}|${this.radius}|${v}`;
+    const half = Math.max(32, Math.ceil(this.radius + 10));
+    let c = cache.get(key);
+    if (!c) {
+      c = document.createElement("canvas"); c.width = c.height = half * 4;
+      const g = c.getContext("2d"); g.scale(2, 2); g.translate(half, half);
+      paint.call({ active: true, x: 0, y: 0, vx: 1, vy: 0, life: 0, style: this.style, color: this.color, isEnemy: this.isEnemy, radius: this.radius, seed: 123 + v * 511 }, g);
+      if (cache.size >= 120) cache.delete(cache.keys().next().value);
+      cache.set(key, c);
+    }
+    const spin = this.style === "vial" ? this.life * 14 : this.style === "bone" ? this.life * 12 : 0;
+    ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(Math.atan2(this.vy, this.vx) + spin);
+    ctx.drawImage(c, -half, -half, half * 2, half * 2); ctx.restore();
+  };
+}
         class ProjectilePool {
             constructor(size = 240) { this.items = []; for (let i = 0; i < size; i++) this.items.push(new Projectile()); }
             spawn(x, y, vx, vy, damage, isEnemy = false, options = {}) {
@@ -5128,18 +5147,19 @@ function skillTray(g, ctx, seed) {
   wrap(Boss.prototype,"enter",function(o,...a){ big(this,"#7b2f8f"); return o.apply(this,a); });
   wrap(BossSystem.prototype,"win",function(o,at){ big(at,"#d9a726"); big(at,"#a8362b"); return o.call(this,at); });
 /* ===== PERFORMANCE: sprite cache + off-screen culling ===== */
-{ const paint = drawMob, cache = new Map();
+{ const paint = drawMob, cache = new Map(); let pixels = 0;
   drawMob = function(ctx, id, r, ang, t, flash, seed) {
-    const turn = Math.PI / 12, a = ((Math.round(ang / turn) % 24) + 24) % 24,
-      step = ((Math.round(t / (Math.PI / 2)) % 4) + 4) % 4, boil = Math.floor(Math.abs(seed)) & 1,
-      k = Math.min(2, (Enemy.g && Enemy.g.dpr) || 1.5), key = `${id}|${r}|${a}|${step}|${flash ? 1 : 0}|${boil}|${k}`;
+    const turn = Math.PI / 8, a = ((Math.round(ang / turn) % 16) + 16) % 16,
+      raw = ((Math.round(t / (Math.PI / 2)) % 4) + 4) % 4, step = raw === 2 && id !== "hydra" ? 0 : raw, boil = Math.floor(Math.abs(seed)) & 1,
+      k = Math.min(1.25, (Enemy.g && Enemy.g.dpr) || 1.25), key = `${id}|${r}|${a}|${step}|${flash ? 1 : 0}|${boil}|${k}`;
     const half = Math.ceil(r * 2.6 + 8);
     let c = cache.get(key);
     if (!c) {
       c = document.createElement("canvas"); c.width = c.height = Math.ceil(half * 2 * k);
       const g = c.getContext("2d"); g.scale(k, k); g.translate(half, half);
       paint(g, id, r, a * turn, step * Math.PI / 2, flash, 11 + boil * 37);
-      if (cache.size >= 500) cache.delete(cache.keys().next().value);
+      pixels += c.width * c.height;
+      while (pixels > 14e6 && cache.size) { const old = cache.keys().next().value, o = cache.get(old); pixels -= o.width * o.height; cache.delete(old); }
     } else cache.delete(key);
     cache.set(key, c);
     ctx.drawImage(c, -half, -half, half * 2, half * 2);
@@ -6353,11 +6373,17 @@ const pick=w=>{let r=Math.random()*w.reduce((a,b)=>a+b,0);return w.findIndex(v=>
 const real=g=>Object.getPrototypeOf(g)===G; // skips the menu demo
 let game=null;
 
+const halos=[];
+function haloSprite(tier){
+ if(halos[tier])return halos[tier];
+ const e=document.createElement("canvas");e.width=e.height=128;const g=e.getContext("2d"),h=g.createRadialGradient(64,64,8,64,64,64);
+ h.addColorStop(0,`rgba(${TIERS[tier].glow},.75)`);h.addColorStop(1,`rgba(${TIERS[tier].glow},0)`);g.fillStyle=h;g.fillRect(0,0,128,128);
+ return halos[tier]=e;
+}
 function drawChest(c,x,y,r,tier,open=0){
  const T=TIERS[tier],t=performance.now()/1000,ink="#1a1a1a";
  c.save();c.translate(x,y);
- const halo=c.createRadialGradient(0,0,r*.3,0,0,r*2.4);halo.addColorStop(0,`rgba(${T.glow},.75)`);halo.addColorStop(1,`rgba(${T.glow},0)`);
- c.fillStyle=halo;c.beginPath();c.arc(0,0,r*2.4,0,TAU);c.fill();
+ c.drawImage(haloSprite(tier),-r*2.4,-r*2.4,r*4.8,r*4.8);
  c.fillStyle=`rgba(${T.glow},.45)`;c.beginPath();
  for(let i=0,n=5+tier*2;i<n;i++){const a=t*.8+i*TAU/n;c.moveTo(0,0);c.arc(0,0,r*(1.9+tier*.2),a-.09,a+.09);}c.fill();
  const box=(bx,by,w,h,fill,seed)=>D.poly(c,[[bx*r,by*r],[(bx+w)*r,by*r],[(bx+w)*r,(by+h)*r],[bx*r,(by+h)*r]],{seed,wobble:.6,strokeWidth:2.2,color:ink,fill});
@@ -6506,6 +6532,62 @@ wrap(G,"start",function(o,...a){
     const r=this.radius,half=Math.ceil(r+3);let c=orbs.get(r);
     if(!c){c=sprite(half*2,half*2,2,g=>{g.translate(half,half);orb.call({active:true,x:0,y:0,radius:r,bobPhase:0,seed:7},g);});orbs.set(r,c);}
     ctx.drawImage(c,this.x-half,this.y+Math.sin(this.bobPhase)*2-half,half*2,half*2);
+  };
+}
+</script>
+<script>
+/* ===== PERFORMANCE PASS 2: visual only, no gameplay changes ===== */
+{ const make = () => document.createElement("canvas");
+  /* damage numbers: render each distinct number once */
+  const nums = new Map();
+  DamageNumberPool.prototype.render = function(ctx) {
+    for (const d of this.items) {
+      if (!d.active) continue;
+      const t = Math.max(0, d.life / d.maxLife), scale = d.isCrit ? 1 + Math.sin(t * Math.PI) * 0.25 : 1;
+      const size = Math.round(d.size), key = `${d.text}|${d.color}|${size}`;
+      let c = nums.get(key);
+      if (!c) {
+        c = make(); const g = c.getContext("2d"), font = `700 ${size}px "Courier New", Courier, monospace`;
+        g.font = font; const w = Math.ceil(g.measureText(d.text).width) + 8, h = Math.ceil(size * 1.8);
+        c.width = w * 2; c.height = h * 2; g.scale(2, 2); g.font = font; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillStyle = "#1a1a1a"; g.fillText(d.text, w / 2 + 1.5, h / 2 + 1.5); g.fillStyle = d.color; g.fillText(d.text, w / 2, h / 2);
+        if (nums.size >= 200) nums.delete(nums.keys().next().value);
+        nums.set(key, c);
+      }
+      const w = c.width / 2 * scale, h = c.height / 2 * scale;
+      ctx.globalAlpha = Math.min(1, t * 1.6); ctx.drawImage(c, d.x - w / 2, d.y - h / 2, w, h);
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  /* HUD: rebuild 10 times a second instead of every frame */
+  const hudDraw = Game.prototype.renderHud, hud = make(), hg = hud.getContext("2d");
+  let at = 0, sig = "";
+  Game.prototype.renderHud = function(ctx, boil) {
+    const w = Math.ceil(Math.max(18, this.safeInsets.left + 14) + 300), h = Math.ceil(Math.max(14, this.safeInsets.top + 10) + 110);
+    const k = this.dpr, now = performance.now(), key = `${w}|${h}|${k}`;
+    if (key !== sig || now - at > 100) {
+      if (key !== sig) { hud.width = Math.ceil(w * k); hud.height = Math.ceil(h * k); sig = key; }
+      at = now; hg.setTransform(k, 0, 0, k, 0, 0); hg.clearRect(0, 0, w, h); hudDraw.call(this, hg, boil);
+    }
+    ctx.drawImage(hud, 0, 0, w, h);
+  };
+
+  /* menu backdrop fight: draw at 1x resolution, 15 times a second; buttons and text stay sharp */
+  const bgDraw = MenuBackground.prototype.render;
+  MenuBackground.prototype.render = function(ctx, width, height) {
+    if (!this.demo) return;
+    const w = Math.ceil(width), h = Math.ceil(height), now = performance.now();
+    if (!this.layer) this.layer = make();
+    const c = this.layer;
+    if (c.width !== w || c.height !== h || this.drawnDemo !== this.demo || now - this.drawnAt >= 62) {
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      const g = c.getContext("2d", { alpha: false });
+      this.demo.ctx = g; this.demo.dpr = 1;
+      bgDraw.call(this, g, width, height);
+      this.drawnAt = now; this.drawnDemo = this.demo;
+    }
+    ctx.drawImage(c, 0, 0, width, height);
   };
 }
 </script>
