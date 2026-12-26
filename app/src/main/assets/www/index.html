@@ -517,20 +517,31 @@
                 ctx.stroke();
                 ctx.restore();
 
-                ctx.drawImage(SketchDrawer._vignetteCache, 0, 0);
+                if (!SketchDrawer.noVignette) ctx.drawImage(SketchDrawer._vignetteCache, 0, 0);
             }
 
             static text(ctx, str, x, y, size, color = "#23201c", align = "center", baseline = "middle", bold = true) {
-                size = Math.max(10.5, size);
-                ctx.save();
-                ctx.font = `${bold ? "700" : "400"} ${Math.round(size)}px "Courier New", Courier, monospace`;
-                ctx.textAlign = align;
-                ctx.textBaseline = baseline;
-                ctx.fillStyle = "rgba(35, 32, 28, 0.08)";
-                ctx.fillText(str, x + 1, y + 1);
-                ctx.fillStyle = color;
-                ctx.fillText(str, x, y);
-                ctx.restore();
+                // text is rendered once, then reused as an image (fillText is slow on Android)
+                size = Math.round(Math.max(10.5, size)); str = String(str);
+                const m = ctx.getTransform(), k = Math.min(3, Math.max(0.75, Math.round(Math.hypot(m.a, m.b) * 4) / 4));
+                const cache = SketchDrawer._text || (SketchDrawer._text = new Map());
+                const key = `${str}|${size}|${color}|${bold}|${baseline}|${k}`;
+                let t = cache.get(key);
+                if (!t) {
+                    const c = document.createElement("canvas"), g = c.getContext("2d");
+                    const font = `${bold ? "700" : "400"} ${size}px "Courier New", Courier, monospace`;
+                    g.font = font;
+                    const w = Math.ceil(g.measureText(str).width) + 6, h = Math.ceil(size * 2.4);
+                    c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+                    g.scale(k, k); g.font = font; g.textBaseline = baseline;
+                    g.fillStyle = "rgba(35, 32, 28, 0.08)"; g.fillText(str, 3, h / 2 + 1);
+                    g.fillStyle = color; g.fillText(str, 2, h / 2);
+                    t = { c, w, h, cw: c.width / k, ch: c.height / k };
+                    if (cache.size >= 300) cache.delete(cache.keys().next().value);
+                } else cache.delete(key);
+                cache.set(key, t);
+                const left = align === "center" ? x - (t.w - 6) / 2 - 2 : align === "right" || align === "end" ? x - (t.w - 6) - 2 : x - 2;
+                ctx.drawImage(t.c, left, y - t.h / 2, t.cw, t.ch);
             }
 
             static fitText(ctx, str, x, y, w, h) {
@@ -645,9 +656,8 @@
                     ctx.font = `700 ${Math.round(d.size * scale)}px "Courier New", Courier, monospace`;
                     ctx.textAlign = "center";
                     ctx.textBaseline = "middle";
-                    ctx.strokeStyle = "#1a1a1a";
-                    ctx.lineWidth = d.isCrit ? 3.5 : 2.5;
-                    ctx.strokeText(d.text, d.x, d.y);
+                    ctx.fillStyle = "#1a1a1a";
+                    ctx.fillText(d.text, d.x + 1.5, d.y + 1.5);
                     ctx.fillStyle = d.color;
                     ctx.fillText(d.text, d.x, d.y);
                     ctx.restore();
@@ -3006,7 +3016,7 @@
 
                 if (this.hp < this.maxHp) {
                     const bw = Math.max(24, r * 1.6);
-                    SketchDrawer.rect(ctx, -bw * 0.5, -r - 14, bw, 4.5, { seed: 100, wobble: 0.3, strokeWidth: 1.0, color: outline, fill: "rgba(35,32,28,0.28)" });
+                    ctx.fillStyle = outline; ctx.fillRect(-bw * 0.5, -r - 14, bw, 4.5);
                     ctx.fillStyle = "#c94a3d"; ctx.fillRect(-bw * 0.5 + 1, -r - 13, (bw - 2) * Math.max(0, this.hp / this.maxHp), 2.5);
                 }
                 ctx.restore();
@@ -3139,7 +3149,7 @@
         class Game {
             constructor(canvasId) {
                 this.canvas = document.getElementById(canvasId);
-                this.ctx = this.canvas.getContext("2d");
+                this.ctx = this.canvas.getContext("2d", { alpha: false });
                 this.safeProbe = document.getElementById("safe-area-probe");
                 this.width = 0; this.height = 0; this.dpr = 1;
                 this.safeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -4515,11 +4525,16 @@
             }
 
             loop(timestamp) {
+                // the menu's background battle runs at 30 fps to save CPU and heat
+                if (this.stateMachine.current === GameStates.MENU && this.lastTime && timestamp - this.lastTime < 30) {
+                    this.rafId = requestAnimationFrame((t) => this.loop(t)); return;
+                }
                 if (!this.lastTime) this.lastTime = timestamp;
                 const dt = Math.min((timestamp - this.lastTime) / 1000, 0.05);
                 this.lastTime = timestamp;
                 if (!this.isHidden) {
                     this.adaptQuality(timestamp);
+                    SketchDrawer.noVignette = this.stateMachine.current === GameStates.PLAYING;
                     this.update(dt);
                     const boilSeed = Math.floor(this.elapsed * 8) * 3.17;
                     this.render(boilSeed);
@@ -4537,20 +4552,19 @@
                     this.setQuality(2.5); // includes level-up cards
                     return;
                 }
-                if (!this.frameAt) { this.avgGap = 16.7; this.scaledAt = now; this.setQuality(this.runQ || 1.5); }
+                if (!this.frameAt) { this.avgGap = 16.7; this.scaledAt = now; this.setQuality(this.runQ || 1.25); }
                 const gap = now - (this.frameAt || now); this.frameAt = now;
                 if (gap <= 0 || gap > 200) return;
                 this.avgGap = (this.avgGap || 16.7) * 0.95 + gap * 0.05;
                 const q = this.quality || 1.5, wait = now - (this.scaledAt || 0);
                 let next = q;
-                if (this.avgGap > 18.5 && wait > 1500) next = Math.max(0.75, q - 0.25);
-                else if (this.avgGap < 17.2 && wait > 8000) next = Math.min(1.5, q + 0.25);
+                if (this.avgGap > 20 && wait > 1500) next = Math.max(0.75, q - 0.25);
                 if (next === q) return;
                 this.scaledAt = now; this.runQ = next; this.setQuality(next);
             }
             setQuality(q) {
                 this.quality = q;
-                const d = Math.min(window.devicePixelRatio || 1, q);
+                const d = Math.min(window.devicePixelRatio || 1, q, this.saveManager.data.autoRes === false ? 2.5 : 1.5);
                 if (d === this.dpr) return;
                 this.dpr = d;
                 this.canvas.width = Math.floor(this.width * d); this.canvas.height = Math.floor(this.height * d);
@@ -6243,8 +6257,8 @@ A.unlock = function() {
   this.halted = false;
   unlock.call(this);
   const c = this.ctx; if (!c || this.verb) return;
-  const n = Math.floor(c.sampleRate * 1.6), ir = c.createBuffer(2, n, c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/n, 3); }
+  const n = Math.floor(c.sampleRate * 0.6), ir = c.createBuffer(1, n, c.sampleRate);
+  for (let ch = 0; ch < 1; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/n, 3); }
   this.verb = c.createConvolver(); this.verb.buffer = ir;
   const wet = c.createGain(); wet.gain.value = .45; this.verb.connect(wet); wet.connect(this.masterGain);
 };
@@ -6381,12 +6395,13 @@ wrap(Player.prototype,"render",function(o,c,...a){
 /* --- Wheel. Luck does not touch these weights. --- */
 const SLICES=[["gold",50,30,"#f7e5a8"],["none",0,14.5,"#d8d0c0"],["gold",100,22,"#f2d67a"],["gems",25,2.5,"#cdeefb"],
  ["gold",200,13,"#eec24a"],["gems",50,1.5,"#a8e0f7"],["none",0,14.5,"#d8d0c0"],["gems",100,.5,"#7fd3f0"],["frag",1,1.5,"#e8d5f2"]];
-const SIZE=TAU/SLICES.length;
+// NOTHING slices per chest tier: Wood 2, Copper 1, Gold 0, Diamond 0
+const slicesFor=tier=>{let left=[2,1,0,0][tier];return SLICES.filter(s=>s[0]!=="none"||left-->0);};
 // gold grows with the gold you hold (x1 to x5), then by chest tier
 const amount=(g,s,tier)=>Math.round(s[1]*TIERS[tier].mult*(s[0]==="gold"?Math.min(5,1+Math.log10(1+g.saveManager.data.gold/500)):1));
 const label=(s,n)=>s[0]==="gold"?`${n} G`:s[0]==="gems"?`${n} 💎`:s[0]==="frag"?"FRAGMENT":"NOTHING";
 function spin(g){
- const w=g.wheel,i=pick(SLICES.map(s=>s[2])),s=SLICES[i],sm=g.saveManager,d=sm.data,n=w.amounts[i];
+ const w=g.wheel,S=slicesFor(w.tier),SIZE=TAU/S.length,i=pick(S.map(s=>s[2])),s=S[i],sm=g.saveManager,d=sm.data,n=w.amounts[i];
  let note="You got nothing!";
  if(s[0]==="gold"){d.gold+=n;d.stats.totalGoldEarned+=n;note=`+${n} Gold`;}
  else if(s[0]==="gems"){d.diamonds+=n;note=`+${n} 💎`;}
@@ -6403,7 +6418,7 @@ wrap(G,"updatePlaying",function(o,dt){
  const p=this.player,i=(this.chests||[]).findIndex(h=>Math.hypot(h.x-p.x,h.y-p.y)<p.radius+20);
  if(i<0)return;
  const tier=this.chests.splice(i,1)[0].tier;
- this.wheel={tier,phase:"open",at:performance.now(),amounts:SLICES.map(s=>amount(this,s,tier))};
+ this.wheel={tier,phase:"open",at:performance.now(),amounts:slicesFor(tier).map(s=>amount(this,s,tier))};
  this.joystick.reset();snd(this,run(3,330),"sine",.22,.2);
 });
 const snd=(g,notes,type="triangle",vol=.2,len=.16)=>{const a=g.audio;if(!a.ctx||a.muted)return;notes.forEach(([f,d,e])=>a._tone(f,type,a.ctx.currentTime+d,len,vol,null,e||null));};
@@ -6442,8 +6457,8 @@ function drawWheel(g,c){
  const R=Math.min(H*.36,W*.3),cx=W/2,cy=H/2+4;
  const k=w.phase==="spin"?Math.min(1,t/3):w.phase==="done"?1:0,rot=(w.end||0)*(1-Math.pow(1-k,3));
  const win=w.phase==="done"&&w.kind!=="none";if(win)rays(c,cx,cy,R*1.8,T.glow,t,.28);
- const step=Math.floor(rot/SIZE);if(w.phase==="spin"&&step!==w.step){w.step=step;snd(g,[[700+(step%8)*60,0]],"square",.09,.04);}
- SLICES.forEach((s,i)=>{const a=rot+i*SIZE,pts=[[cx,cy]];for(let j=0;j<=4;j++)pts.push([cx+Math.cos(a+j*SIZE/4)*R,cy+Math.sin(a+j*SIZE/4)*R]);
+ const S=slicesFor(w.tier),SIZE=TAU/S.length,step=Math.floor(rot/SIZE);if(w.phase==="spin"&&step!==w.step){w.step=step;snd(g,[[700+(step%8)*60,0]],"square",.09,.04);}
+ S.forEach((s,i)=>{const a=rot+i*SIZE,pts=[[cx,cy]];for(let j=0;j<=4;j++)pts.push([cx+Math.cos(a+j*SIZE/4)*R,cy+Math.sin(a+j*SIZE/4)*R]);
   D.poly(c,pts,{seed:300+i,wobble:.8,strokeWidth:2,color:"#1a1a1a",fill:s[3]});
   c.save();c.translate(cx,cy);c.rotate(a+SIZE/2);D.text(c,label(s,w.amounts[i]),R*.64,0,Math.max(10.5,R*.085),"#23201c");c.restore();});
  D.circle(c,cx,cy,R*.16,{seed:320,strokeWidth:2.5,fill:T.lid});
@@ -6471,6 +6486,27 @@ wrap(G,"start",function(o,...a){
  window.addEventListener("pointerup",e=>{if(held){held=false;e.stopImmediatePropagation();}},true);
  return o.apply(this,a);
 });
+}
+</script>
+<script>
+/* ===== PERFORMANCE: cached ground decor and XP orbs ===== */
+{ const sprite=(w,h,k,paint)=>{const c=document.createElement("canvas");c.width=Math.ceil(w*k);c.height=Math.ceil(h*k);const g=c.getContext("2d");g.scale(k,k);paint(g);return c;};
+  const decor=WorldMap.prototype.renderCellDecor,cells=new Map(),PAD=28;
+  WorldMap.prototype.renderCellDecor=function(ctx,col,row){
+    const size=this.cellSize+PAD*2,key=col+","+row;let c=cells.get(key);
+    if(!c){c=sprite(size,size,1.25,g=>{g.translate(PAD-col*this.cellSize,PAD-row*this.cellSize);decor.call(this,g,col,row);});
+      if(cells.size>=80)cells.delete(cells.keys().next().value);}
+    else cells.delete(key);
+    cells.set(key,c);
+    ctx.drawImage(c,col*this.cellSize-PAD,row*this.cellSize-PAD,c.width/1.25,c.height/1.25);
+  };
+  const orb=XpOrb.prototype.render,orbs=new Map();
+  XpOrb.prototype.render=function(ctx){
+    if(!this.active)return;
+    const r=this.radius,half=Math.ceil(r+3);let c=orbs.get(r);
+    if(!c){c=sprite(half*2,half*2,2,g=>{g.translate(half,half);orb.call({active:true,x:0,y:0,radius:r,bobPhase:0,seed:7},g);});orbs.set(r,c);}
+    ctx.drawImage(c,this.x-half,this.y+Math.sin(this.bobPhase)*2-half,half*2,half*2);
+  };
 }
 </script>
 </body>
