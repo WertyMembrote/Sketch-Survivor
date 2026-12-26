@@ -3030,14 +3030,14 @@
 
                 drawMob(ctx, this.def.id, r, this.face || 0, this.wobblePhase, flash, this.seed + boilSeed);
 
-                if (this.poisonTimer > 0) SketchDrawer.circle(ctx, r * 0.62, -r * 0.62, 3.8, { seed: 91, strokeWidth: 1.2, color: outline, fill: "#7ed68e" });
-                if (this.slowTimer > 0) SketchDrawer.circle(ctx, -r * 0.62, -r * 0.62, 3.8, { seed: 92, strokeWidth: 1.2, color: outline, fill: "#8fd0ff" });
+                { const paint=(ctx)=>{ if (this.poisonTimer > 0) SketchDrawer.circle(ctx, r * 0.62, -r * 0.62, 3.8, { seed: 91, strokeWidth: 1.2, color: outline, fill: "#7ed68e" }); }; if(!SketchDrawer.toTop?.(ctx,paint)) paint(ctx); }
+                { const paint=(ctx)=>{ if (this.slowTimer > 0) SketchDrawer.circle(ctx, -r * 0.62, -r * 0.62, 3.8, { seed: 92, strokeWidth: 1.2, color: outline, fill: "#8fd0ff" }); }; if(!SketchDrawer.toTop?.(ctx,paint)) paint(ctx); }
 
-                if (this.hp < this.maxHp) {
+                const bar = ctx => { if (this.hp < this.maxHp) {
                     const bw = Math.max(24, r * 1.6);
                     ctx.fillStyle = outline; ctx.fillRect(-bw * 0.5, -r - 14, bw, 4.5);
                     ctx.fillStyle = "#c94a3d"; ctx.fillRect(-bw * 0.5 + 1, -r - 13, (bw - 2) * Math.max(0, this.hp / this.maxHp), 2.5);
-                }
+                } }; if (!SketchDrawer.toTop?.(ctx, bar)) bar(ctx);
                 ctx.restore();
             }
         }
@@ -3518,7 +3518,7 @@
 
             resize() {
                 this.readSafeInsets();
-                this.dpr = Math.min(window.devicePixelRatio || 1, this.quality || 1.5);
+                this.dpr = Math.min(window.devicePixelRatio || 1, this.quality || 1.25);
                 this.width = window.innerWidth; this.height = window.innerHeight;
                 this.canvas.width = Math.floor(this.width * this.dpr);
                 this.canvas.height = Math.floor(this.height * this.dpr);
@@ -4458,12 +4458,12 @@
                 this.player.ability.drawVines(ctx);
                 const enemies = this.enemyPool.items; for (let i = 0; i < enemies.length; i++) {
                     const e = enemies[i]; e.render(ctx, boilSeed);
-                    if (e.active && e.bleed > 0) {
+                    const mark = ctx => { if (e.active && e.bleed > 0) {
                         ctx.fillStyle = "#b3261e"; ctx.beginPath(); ctx.arc(e.x - 6, e.y - e.radius - 7, 4, 0, 7); ctx.fill();
                         SketchDrawer.text(ctx, "x" + e.bleed, e.x + 7, e.y - e.radius - 7, 11, "#8c1d18");
-                    }
+                    } }; if (!SketchDrawer.toTop?.(ctx, mark)) mark(ctx);
                 }
-                for (const e of enemies) if (e.active && e.stunTimer > 0) for (let k = 0; k < 3; k++) { const a = this.elapsed * 5 + k * 2.1, x = e.x + Math.cos(a) * 12, y = e.y - e.radius - 7 + Math.sin(a) * 4; SketchDrawer.line(ctx, x-3, y, x+3, y, k, .6, 2, "#7b3fa0"); SketchDrawer.line(ctx, x, y-3, x, y+3, k+3, .6, 2, "#3d7a45"); }
+                { const paint=(ctx)=>{ for (const e of enemies) if (e.active && e.stunTimer > 0) for (let k = 0; k < 3; k++) { const a = this.elapsed * 5 + k * 2.1, x = e.x + Math.cos(a) * 12, y = e.y - e.radius - 7 + Math.sin(a) * 4; SketchDrawer.line(ctx, x-3, y, x+3, y, k, .6, 2, "#7b3fa0"); SketchDrawer.line(ctx, x, y-3, x, y+3, k+3, .6, 2, "#3d7a45"); } }; if(!SketchDrawer.toTop?.(ctx,paint)) paint(ctx); }
                 this.player.ability.renderWorld(ctx, this.player, boilSeed);
                 this.companion.render(ctx, boilSeed);
                 this.player.render(ctx, boilSeed);
@@ -4544,10 +4544,6 @@
             }
 
             loop(timestamp) {
-                // the menu's background battle runs at 30 fps to save CPU and heat
-                if (this.stateMachine.current === GameStates.MENU && this.lastTime && timestamp - this.lastTime < 30) {
-                    this.rafId = requestAnimationFrame((t) => this.loop(t)); return;
-                }
                 if (!this.lastTime) this.lastTime = timestamp;
                 const dt = Math.min((timestamp - this.lastTime) / 1000, 0.05);
                 this.lastTime = timestamp;
@@ -4560,30 +4556,16 @@
                 }
                 this.rafId = requestAnimationFrame((t) => this.loop(t));
             }
-            adaptQuality(now) {
-                if (this.saveManager.data.autoRes === false) { this.setQuality(2.5); return; }
-                // Auto resolution applies to runs only; menus, shop and other screens stay sharp.
-                const state = this.stateMachine.current;
-                // paused or chest wheel: full resolution so text is sharp; the run's level returns on resume
-                if (state === GameStates.PLAYING && (this.paused || this.wheel)) { this.frameAt = 0; this.setQuality(2.5); return; }
-                if (state !== GameStates.PLAYING) {
-                    this.frameAt = 0;
-                    this.setQuality(2.5); // includes level-up cards
-                    return;
-                }
-                if (!this.frameAt) { this.avgGap = 16.7; this.scaledAt = now; this.setQuality(this.runQ || 1.25); }
-                const gap = now - (this.frameAt || now); this.frameAt = now;
-                if (gap <= 0 || gap > 200) return;
-                this.avgGap = (this.avgGap || 16.7) * 0.95 + gap * 0.05;
-                const q = this.quality || 1.5, wait = now - (this.scaledAt || 0);
-                let next = q;
-                if (this.avgGap > 20 && wait > 1500) next = Math.max(0.75, q - 0.25);
-                if (next === q) return;
-                this.scaledAt = now; this.runQ = next; this.setQuality(next);
+            adaptQuality() {
+                // Performance mode lowers resolution only for the moving game world.
+                // Menus, level-up, pause, wheel and tutorial stay sharp.
+                const low = this.saveManager.data.autoRes !== false && this.stateMachine.current === GameStates.PLAYING
+                    && !this.paused && !this.wheel && !this.tutorialVisible;
+                this.setQuality(low ? 1.25 : 2.5);
             }
             setQuality(q) {
                 this.quality = q;
-                const d = Math.min(window.devicePixelRatio || 1, q, this.saveManager.data.autoRes === false ? 2.5 : 1.5);
+                const d = Math.min(window.devicePixelRatio || 1, q, 2.5);
                 if (d === this.dpr) return;
                 this.dpr = d;
                 this.canvas.width = Math.floor(this.width * d); this.canvas.height = Math.floor(this.height * d);
@@ -4785,7 +4767,7 @@ class Boss extends Enemy {
     const r = this.radius, k = this.k, z = s+this.seed, b = Math.sin(this.wobblePhase)*r*0.04, f = this.hitFlash>0 ? "#e89b92" : BOSSES[k][7];
     const S = (pts) => pts.map(p => [p[0]*r, p[1]*r+b]), eyes = (y,col,w=0.3) => { for (const i of [-1,1]) { O(c,i*w*r,y*r+b,r*0.13,col,z+i); O(c,i*w*r,y*r+b,r*0.045,"#111",z+5); } };
     c.save(); c.translate(this.x, this.y);
-    if (this.act && !this.step) { c.globalAlpha = 0.6; if (this.act==="charge") SD.line(c,0,0,Math.cos(this.a)*460,Math.sin(this.a)*460,z,3,7,"#c92a2a"); O(c,0,0,r*1.25,null,z,"#d95b2b"); c.globalAlpha = 1; }
+    { const paint=(c)=>{ if (this.act && !this.step) { c.globalAlpha = 0.6; if (this.act==="charge") SD.line(c,0,0,Math.cos(this.a)*460,Math.sin(this.a)*460,z,3,7,"#c92a2a"); O(c,0,0,r*1.25,null,z,"#d95b2b"); c.globalAlpha = 1; } }; if(!SketchDrawer.toTop?.(c,paint)) paint(c); }
     if (k===5) { c.globalAlpha = 0.65; drawCharacterSprite(c, this.sys.g.player.characterDef, 0, 0, r, Math.atan2(this.sys.g.player.y-this.y, this.sys.g.player.x-this.x), b, 0, z, "#b9a7d9"); if (this.inv>0) O(c,0,0,r+9,null,z,"#d9a726"); }
     else {
       const pl = this.sys && this.sys.g.player;
@@ -4793,7 +4775,7 @@ class Boss extends Enemy {
       c.save(); c.translate(0, b); drawBoss(c, k, r, face, this.wobblePhase, !!this.act, this.hitFlash>0.07, this.seed+s); c.restore();
     }
     if (this.mini && k<5) SD.text(c,"RECALLED",0,-r*1.5,12,"#5d5878");
-    if (this.mini) { c.fillStyle = "#b84a3c"; c.fillRect(-r, r*1.2, 2*r*Math.max(0,this.hp/this.maxHp), 5); SD.rect(c,-r,r*1.2,2*r,5,{seed:z,strokeWidth:1.2,color:"#1a1a1a"}); }
+    { const paint=(c)=>{ if (this.mini) { c.fillStyle = "#b84a3c"; c.fillRect(-r, r*1.2, 2*r*Math.max(0,this.hp/this.maxHp), 5); SD.rect(c,-r,r*1.2,2*r,5,{seed:z,strokeWidth:1.2,color:"#1a1a1a"}); } }; if(!SketchDrawer.toTop?.(c,paint)) paint(c); }
     c.restore();
   }
 }
@@ -5136,9 +5118,9 @@ function skillTray(g, ctx, seed) {
     const n=this.mini?1:this.ph; let w=0;
     if (this.act && !this.step) w=1;
     else for (let i=0;i<n;i++) if (BOSSES[this.k][6][i] && this.cd[i]<.6) w=Math.max(w,1-this.cd[i]/.6);
-    if (w>0) { const t=now(), r=this.radius;
+    { const warn=c=>{ if (w>0) { const t=now(), r=this.radius;
       ring(c,this.x,this.y,r*(2.6-1.3*((t*2.5)%1)),"#b3201a",3,.35+.5*w);
-      c.save(); c.fillStyle="#b3201a"; c.font="bold 26px sans-serif"; c.textAlign="center"; c.globalAlpha=.5+.5*w; c.fillText("!",this.x,this.y-r-14+Math.sin(t*20)*2); c.restore(); }
+      c.save(); c.fillStyle="#b3201a"; c.font="bold 26px sans-serif"; c.textAlign="center"; c.globalAlpha=.5+.5*w; c.fillText("!",this.x,this.y-r-14+Math.sin(t*20)*2); c.restore(); } }; if(!SketchDrawer.toTop?.(c,warn)) warn(c); }
     const e=(now()-(this.born||0))/.8; c.save();
     if (e<1) { const s=1+(1-e)*(1-e)*.9; c.globalAlpha=Math.min(1,e*2); c.translate(this.x,this.y); c.scale(s,s); c.translate(-this.x,-this.y); }
     o.call(this,c,...a); c.restore();
@@ -5218,7 +5200,7 @@ function skillTray(g, ctx, seed) {
       box(c, dn, "-", 941); box(c, up, "+", 942);
       SketchDrawer.text(c, `${d[key] * 10}%`, (dn.x + up.x + 36) / 2, dn.y + 18, 13, "#23201c");
     }
-    SketchDrawer.text(c, "Auto resolution", P.x + 16, H.auto.y + 18, 13, "#23201c", "left");
+    SketchDrawer.text(c, "Performance mode", P.x + 16, H.auto.y + 18, 13, "#23201c", "left");
     box(c, H.auto, d.autoRes ? "ON" : "OFF", 943, d.autoRes ? "#d5efe4" : "#e8e2d5");
     const nums = d.dmgNumbers !== false;
     SketchDrawer.text(c, "Floating numbers", P.x + 16, H.nums.y + 18, 13, "#23201c", "left");
@@ -5260,7 +5242,7 @@ function skillTray(g, ctx, seed) {
       else if (hit === "close") this.settingsOpen = false;
       else if (hit === "fx") d.screenFx = d.screenFx === false;
       else if (hit === "nums") d.dmgNumbers = d.dmgNumbers === false;
-      else if (hit === "auto") { d.autoRes = !d.autoRes; this.scaledAt = performance.now(); this.avgGap = 16.7; this.setQuality(d.autoRes ? 1.5 : 2.5); }
+      else if (hit === "auto") { d.autoRes = !d.autoRes; this.scaledAt = performance.now(); this.avgGap = 16.7; this.setQuality(d.autoRes ? 1.25 : 2.5); }
       else {
         const key = hit.startsWith("music") ? "musicVol" : "sfxVol";
         d[key] = Math.max(0, Math.min(10, d[key] + (hit.endsWith("Up") ? 1 : -1)));
@@ -5323,16 +5305,20 @@ function skillTray(g, ctx, seed) {
 
 /* ===== GUIDEBOOK ===== */
 { const st = document.createElement("style"); st.textContent = `
-#book{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;color:#23201c;font:13px/1.45 "Courier New",monospace;
-background:linear-gradient(rgba(88,110,128,.12) 1px,transparent 1px) 0 0/32px 32px,linear-gradient(90deg,rgba(88,110,128,.12) 1px,transparent 1px) 0 0/32px 32px,#f4efe6;
-padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
-#book button,#book .card,#book article{color:#23201c;background:#fffdf8;border:2px solid #23201c;border-radius:14px 4px 12px 5px/5px 12px 4px 14px;box-shadow:3px 3px 0 rgba(35,32,28,.14)}
-#book button{font:bold 13px "Courier New",monospace;min-height:40px;padding:6px 10px;touch-action:manipulation}
-#book header{display:flex;align-items:center;justify-content:space-between;font-size:20px;font-weight:bold;flex-shrink:0}
-#book nav{display:flex;gap:6px;margin:8px 0;flex-shrink:0;overflow-x:auto;padding-bottom:4px}#book nav button{flex:1 0 auto}#book button.on{background:#f2d67a;transform:translateY(2px);box-shadow:1px 1px 0 rgba(35,32,28,.2)}
-#book main{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-content:start;padding:2px 5px 8px 2px}
-#book main>button{text-align:left;border-left-width:7px}#book small{display:block;font-weight:normal;color:#61594f;font-size:11px}
-#book main>[data-b]{grid-column:1/-1;justify-self:start;border-left-width:2px;text-align:center}
+#book{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;color:#23201c;font:bold 13px/1.45 "Courier New",monospace;background:#f4efe6;
+padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#book>canvas.paper{position:absolute;left:0;top:0;width:100%;height:100%;z-index:0;pointer-events:none}
+#book header,#book nav,#book main,#book footer{position:relative;z-index:1}
+#book button,#book .card,#book article{position:relative;z-index:0;color:#23201c;background:none;border:0}
+#book canvas.ink{position:absolute;left:-4px;top:-4px;z-index:-1;pointer-events:none}
+#book button{font:bold 13px "Courier New",monospace;min-height:38px;padding:6px 10px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#book button:active{transform:translate(2px,2px)}
+#book header{text-align:center;font-size:clamp(18px,3.2vw,26px);flex-shrink:0}
+#book nav{display:flex;justify-content:safe center;gap:8px;margin:6px 0 4px;padding:4px 5px 7px;flex-shrink:0;overflow-x:auto}#book nav button{flex:0 1 132px;min-width:max-content}
+#book main{flex:1;min-height:0;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;align-content:start;padding:4px 6px 8px 4px;width:100%;max-width:880px;margin:0 auto;box-sizing:border-box}
+#book main>button{text-align:left;padding:8px 12px}#book small{display:block;font-weight:normal;color:#61594f;font-size:11px}
+#book footer{flex-shrink:0;padding-top:8px}#book footer button{width:96px}
+#book main>[data-b]{grid-column:1/-1;justify-self:start;text-align:center}
 #book article,#book h2,#book h3{grid-column:1/-1}#book article{padding:4px 16px 10px}#book h2{font-size:18px;margin:8px 0}#book h3{margin:6px 0 0;font-size:14px;border-bottom:2px dashed #23201c}
 #book li{margin:0 0 8px 18px}#book .card{text-align:center;padding:6px;font-weight:bold}#book .card canvas{display:block;margin:auto;width:80px;height:70px}
 `;
@@ -5422,27 +5408,50 @@ function bestiary(g, main) {
   section("Elites", ENEMY_LIST.map(e => ({ seen: elites[e.id] > 0, name: e.name, tag: "Elite, " + elites[e.id] + " killed", draw: c => { sunburst(c, 0, 0, 16); drawMob(c, e.id, 16, Math.PI / 2, 0, false, 7); } })));
   section("Bosses", BOSSES.slice(0, 5).map((b, k) => ({ seen: bosses.includes(k), name: b[0], tag: "Killed: " + Math.max(1, (st.bossKills || {})[k] || 0), draw: c => drawBoss(c, k, 18, Math.PI / 2, 0, false, false, k * 9) })));
 }
+// Draws the guidebook with the same sketch routines as the shop, wobbling at the same 8 fps.
+function inkBook(el) {
+  const D = SketchDrawer, k = Math.min(window.devicePixelRatio || 1, 2), boil = Math.floor(performance.now() / 125) * 3.17;
+  const size = (cv, w, h) => {
+    if (cv.width !== Math.round(w * k) || cv.height !== Math.round(h * k)) { cv.width = Math.round(w * k); cv.height = Math.round(h * k); }
+    const c = cv.getContext("2d"); c.setTransform(k, 0, 0, k, 0, 0); return c;
+  };
+  const paper = el.querySelector("canvas.paper"), W = el.clientWidth, H = el.clientHeight;
+  if (paper.width !== Math.round(W * k) || paper.height !== Math.round(H * k)) D.drawPaperBackground(size(paper, W, H), W, H);
+  el.querySelectorAll("button, .card, article").forEach((e, i) => {
+    const r = e.getBoundingClientRect(); if (r.bottom < 0 || r.top > H) return; // off screen
+    let cv = e.querySelector(":scope > canvas.ink");
+    if (!cv) { cv = document.createElement("canvas"); cv.className = "ink"; e.prepend(cv); }
+    const w = e.offsetWidth, h = e.offsetHeight, cw = w + 10, ch = h + 11, c = size(cv, cw, ch);
+    cv.style.width = cw + "px"; cv.style.height = ch + "px"; c.clearRect(0, 0, cw, ch);
+    if (e.tagName === "BUTTON") { c.fillStyle = "rgba(35,32,28,0.12)"; c.fillRect(7, 8, w, h); }
+    const locked = e.classList.contains("card") && e.textContent.includes("Not defeated");
+    D.rect(c, 4, 4, w, h, { seed: 600 + i * 17 + boil, strokeWidth: e.tagName === "ARTICLE" ? 2.4 : 1.9, color: "#23201c",
+      fill: e.classList.contains("on") ? "#e8d7b7" : locked ? "#e8e2d5" : "#fffdf8", doublePass: e.tagName === "ARTICLE" });
+  });
+}
 function openBook(g) {
   g.settingsOpen = false; g.bookOpen = true;
   const el = document.createElement("div"); el.id = "book";
-  el.innerHTML = `<header>GUIDEBOOK<button data-x aria-label="Close guidebook">✕ Close</button></header><nav>${TABS.map((t,i) => `<button data-t="${i}">${t}</button>`).join("")}</nav><main></main>`;
+  el.innerHTML = `<canvas class="paper"></canvas><header>GUIDEBOOK</header><nav>${TABS.map((t,i) => `<button data-t="${i}">${t.toUpperCase()}</button>`).join("")}</nav><main></main><footer><button data-x aria-label="Close guidebook">BACK</button></footer>`;
   document.body.appendChild(el);
-  const main = el.lastChild; let tab = 0, list = [], scroll = 0, drag = null, moved = false;
+  const main = el.querySelector("main"); let tab = 0, list = [], scroll = 0, drag = null, moved = false;
   const show = () => { const beast = TABS[tab] === "Bestiary"; list = beast ? [] : entries(g, tab); main.innerHTML = list.map((e,i) => `<button data-e="${i}">${esc(e[0])}<small>${esc(e[1])}</small></button>`).join("");
     if (beast) bestiary(g, main);
     el.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", +b.dataset.t === tab)); };
-  g.closeBook = () => { el.remove(); g.bookOpen = false; };
+  const boiling = setInterval(() => inkBook(el), 125);
+  main.addEventListener("scroll", () => inkBook(el), { passive: true });
+  g.closeBook = () => { clearInterval(boiling); el.remove(); g.bookOpen = false; };
   el.addEventListener("pointerdown", e => { moved = false; drag = e.pointerType === "mouse" ? { y: e.clientY, s: main.scrollTop } : null; });
   el.addEventListener("pointermove", e => { if (drag && e.buttons && (moved || Math.abs(e.clientY - drag.y) > 6)) { moved = true; main.scrollTop = drag.s - e.clientY + drag.y; } });
   el.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b || moved) return; const d = b.dataset;
     if ("x" in d) return g.closeBook();
     if (d.t) { tab = +d.t; show(); main.scrollTop = 0; }
-    else if (d.e) { const x = list[d.e]; scroll = main.scrollTop; main.innerHTML = `<button data-b>← Back</button><article><h2>${esc(x[0])}</h2><p>${esc(x[1])}</p><ul>${x[2].map(l => `<li>${esc(l)}</li>`).join("")}</ul></article>`; main.scrollTop = 0; }
+    else if (d.e) { const x = list[d.e]; scroll = main.scrollTop; main.innerHTML = `<button data-b>← LIST</button><article><h2>${esc(x[0])}</h2><p>${esc(x[1])}</p><ul>${x[2].map(l => `<li>${esc(l)}</li>`).join("")}</ul></article>`; main.scrollTop = 0; }
     else if ("b" in d) { show(); main.scrollTop = scroll; }
-    g.audio.playUi("select");
+    inkBook(el); g.audio.playUi("select");
   });
-  show();
+  show(); inkBook(el);
 }
 const G = Game.prototype, draw = G.render, start = G.start;
 const free = g => g.stateMachine.current === GameStates.MENU && !g.tutorialVisible && !g.quitOverlayVisible;
@@ -6381,6 +6390,7 @@ function haloSprite(tier){
  return halos[tier]=e;
 }
 function drawChest(c,x,y,r,tier,open=0){
+ if(SketchDrawer.toTop?.(c,t=>drawChest(t,x,y,r,tier,open)))return;
  const T=TIERS[tier],t=performance.now()/1000,ink="#1a1a1a";
  c.save();c.translate(x,y);
  c.drawImage(haloSprite(tier),-r*2.4,-r*2.4,r*4.8,r*4.8);
@@ -6549,12 +6559,12 @@ wrap(G,"start",function(o,...a){
       if (!c) {
         c = make(); const g = c.getContext("2d"), font = `700 ${size}px "Courier New", Courier, monospace`;
         g.font = font; const w = Math.ceil(g.measureText(d.text).width) + 8, h = Math.ceil(size * 1.8);
-        c.width = w * 2; c.height = h * 2; g.scale(2, 2); g.font = font; g.textAlign = "center"; g.textBaseline = "middle";
+        c.width = w * 3; c.height = h * 3; g.scale(3, 3); g.font = font; g.textAlign = "center"; g.textBaseline = "middle";
         g.fillStyle = "#1a1a1a"; g.fillText(d.text, w / 2 + 1.5, h / 2 + 1.5); g.fillStyle = d.color; g.fillText(d.text, w / 2, h / 2);
         if (nums.size >= 200) nums.delete(nums.keys().next().value);
         nums.set(key, c);
       }
-      const w = c.width / 2 * scale, h = c.height / 2 * scale;
+      const w = c.width / 3 * scale, h = c.height / 3 * scale;
       ctx.globalAlpha = Math.min(1, t * 1.6); ctx.drawImage(c, d.x - w / 2, d.y - h / 2, w, h);
     }
     ctx.globalAlpha = 1;
@@ -6573,14 +6583,14 @@ wrap(G,"start",function(o,...a){
     ctx.drawImage(hud, 0, 0, w, h);
   };
 
-  /* menu backdrop fight: draw at 1x resolution, 15 times a second; buttons and text stay sharp */
+  /* menu backdrop fight: draw at 1x resolution, 30 times a second; buttons and text stay sharp */
   const bgDraw = MenuBackground.prototype.render;
   MenuBackground.prototype.render = function(ctx, width, height) {
     if (!this.demo) return;
     const w = Math.ceil(width), h = Math.ceil(height), now = performance.now();
     if (!this.layer) this.layer = make();
     const c = this.layer;
-    if (c.width !== w || c.height !== h || this.drawnDemo !== this.demo || now - this.drawnAt >= 62) {
+    if (c.width !== w || c.height !== h || this.drawnDemo !== this.demo || now - this.drawnAt >= 32) {
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
       const g = c.getContext("2d", { alpha: false });
       this.demo.ctx = g; this.demo.dpr = 1;
@@ -6589,6 +6599,91 @@ wrap(G,"start",function(o,...a){
     }
     ctx.drawImage(c, 0, 0, width, height);
   };
+}
+</script>
+<script>
+/* ===== SHARP TEXT LAYER: HUD and damage numbers stay high-res in Performance mode ===== */
+{ const top = document.createElement("canvas"), g = top.getContext("2d"), G = Game.prototype, P = DamageNumberPool.prototype;
+  top.style.cssText = "position:fixed;left:0;top:0;pointer-events:none";
+  document.body.appendChild(top);
+  let live = null, used = false;
+  const render = G.render, hud = G.renderHud, nums = P.render;
+  const sharp = () => Math.min(window.devicePixelRatio || 1, 2.5);
+  // only during live play: pause, chest wheel and other screens draw on the game canvas as before
+  const on = game => game.stateMachine.current === GameStates.PLAYING && !game.paused && !game.wheel && !game.tutorialVisible && sharp() > game.dpr;
+  function layer() {
+    const k = sharp(), w = Math.floor(live.width * k), h = Math.floor(live.height * k);
+    if (top.width !== w || top.height !== h) { top.width = w; top.height = h; top.style.width = live.width + "px"; top.style.height = live.height + "px"; }
+    used = true; return k;
+  }
+  G.render = function(...args) {
+    live = this;
+    if (used) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, top.width, top.height); used = false; }
+    return render.apply(this, args);
+  };
+  P.render = function(ctx) {
+    // the menu's background battle has its own pool and stays where it is
+    if (!live || this !== live.dmgNumbers || !on(live) || !this.items.some(d => d.active)) return nums.call(this, ctx);
+    const main = live.dpr, k = layer(), m = ctx.getTransform(), z = k / main;
+    g.setTransform(m.a * z, m.b * z, m.c * z, m.d * z, m.e * z, m.f * z);
+    nums.call(this, g);
+  };
+  G.renderHud = function(ctx, boil) {
+    if (!on(this)) return hud.call(this, ctx, boil);
+    const main = this.dpr, k = layer();
+    g.setTransform(k, 0, 0, k, 0, 0);
+    this.dpr = k;
+    try { hud.call(this, g, boil); } finally { this.dpr = main; }
+  };
+  // Draws fn on the sharp layer, keeping the game canvas's camera transform. False = draw normally.
+  SketchDrawer.toTop = (ctx, fn) => {
+    if (!live || ctx !== live.ctx || !on(live)) return false;
+    const main = live.dpr, z = layer() / main, m = ctx.getTransform();
+    g.save(); g.setTransform(m.a * z, m.b * z, m.c * z, m.d * z, m.e * z, m.f * z);
+    g.globalAlpha = ctx.globalAlpha; fn(g); g.restore();
+    return true;
+  };
+  const sharpen = (obj, name, when) => {
+    const old = obj[name];
+    obj[name] = function(ctx, ...rest) {
+      if ((!when || when(this)) && SketchDrawer.toTop(ctx, c => old.call(this, c, ...rest))) return;
+      return old.call(this, ctx, ...rest);
+    };
+  };
+  sharpen(SketchDrawer, "text");
+  sharpen(Projectile.prototype, "render", p => p.active && p.isEnemy);
+  sharpen(BossSystem.prototype, "draw");
+  sharpen(BossSystem.prototype, "bar");
+  sharpen(VirtualJoystick.prototype, "render");
+  sharpen(SketchButton.prototype, "render");
+  sharpen(G, "renderAbilityButton");
+  sharpen(G, "renderToast");
+  const tray = skillTray;
+  skillTray = (game, ctx, seed) => { if (!SketchDrawer.toTop(ctx, c => tray(game, c, seed))) tray(game, ctx, seed); };
+
+  /* glide after a flick in the shop and achievements lists */
+  const update = G.update;
+  let vel = 0, last = 0, tab = "", caught = false;
+  const key = game => game.shopTab === "achievements" ? "achScrollY" : "shopScrollY";
+  G.update = function(dt) {
+    update.call(this, dt);
+    if (this.stateMachine.current !== GameStates.SHOP || dt <= 0) { vel = 0; tab = ""; return; }
+    const k = key(this);
+    if (tab !== this.shopTab) { tab = this.shopTab; vel = 0; last = this[k]; return; }
+    if (this.shopScrollDragging) vel = vel * 0.5 + (this[k] - last) / dt * 0.5;
+    else if (Math.abs(vel) > 8) {
+      const max = k === "achScrollY" ? this.achMaxScroll : this.getShopUpgradesMaxScroll();
+      const next = Math.max(0, Math.min(max, this[k] + vel * dt));
+      vel = next === this[k] ? 0 : vel * Math.exp(-4 * dt);
+      this[k] = next;
+    } else vel = 0;
+    last = this[k];
+  };
+  // a tap that stops a glide must not buy or equip anything
+  window.addEventListener("pointerdown", () => { caught = Math.abs(vel) > 60; vel = 0; }, true);
+  window.addEventListener("pointerdown", () => {
+    if (caught && live) { live.shopDragMoved = true; live.shopPendingHero = live.shopPendingUpgradeIndex = -1; }
+  });
 }
 </script>
 </body>
